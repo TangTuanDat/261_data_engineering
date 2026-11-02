@@ -1,0 +1,50 @@
+# Report
+report/archived/
+report/build/
+
+# LaTeX (in case anything builds outside report/build)
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.dvi
+*.fdb_latexmk
+*.fls
+*.glg
+*.glo
+*.gls
+*.idx
+*.ilg
+*.ind
+*.ist
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.run.xml
+*.snm
+*.synctex
+*.synctex.gz
+*.synctex(busy)
+*.toc
+*.xdv
+_minted*/
+
+# Dataset (uncomment if data is large or private)
+# dataset/
+
+# Editors / OS
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Docs
+/DE*.pdf
+/INITIALIZE.md
+
+# Application

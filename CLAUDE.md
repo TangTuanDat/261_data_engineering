@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+## Project
+Course project: Data Engineering (CO5173), HCMUT, Semester 1 2026–2027 (HK261), education domain.
+- `report/`: LaTeX report (Vietnamese).
+- `dataset/`: project data.
+- repo root: application (frontend + backend).
+
+## Project requirements (from course spec; project only, not the in-class Presentation)
+Topic: build a system proving a data engineering solution succeeds in the education domain. Three parts: (i) business + data in the domain, (ii) data engineering for the business requirements, (iii) an application bringing results to users. Focus: data management and processing.
+- Technologies: at least one data management tech (e.g. Redshift, Hive, Synapse, Cassandra, BigQuery/BigLake, Couchbase, Databricks, Neo4j, RavenDB, DynamoDB, Oracle lakehouse) and one data processing tech (e.g. Flink, Spark Streaming, Hadoop MapReduce, Storm, Kafka Streams).
+- At least 2·n business requirements (n = members), tied to business objectives; give rationale for how data engineering supports each.
+- Report must cover:
+  1. Context of the project topic.
+  2. Stakeholders (especially users), business requirements, data usage needs.
+  3. Expected data sources and data characteristics relevant to data engineering.
+  4. The data engineering solution + at least one alternative solution for comparison/benchmarking (Big Data perspectives).
+  5. Data management and data processing technologies and how they are leveraged.
+  6. The application.
+  7. Evaluation: data correctness after DE, performance of the DE solution, effectiveness of data exploitation via the application.
+  8. Conclusions.
+- Deliverables (due end of course, files named with group ID): final report PDF; slides PDF (DE solution + application demo); video mp4/webm 20–30 min; runnable application demo.
+- Grading highlights: report with 4–7 well-structured sections; technology content with >3 illustrative examples; <10% required content missing; systematic evaluation with clearly defined criteria; UI fitting user characteristics; each demonstrated business requirement + data exploitation result scores 4/n per 10.
+- Bonus: more alternative solutions with strong evaluation, more user groups and interesting requirements, research-backed discussion.
+
+## Hard rules
+- NEVER read, list, search, or reference `report/archived/` unless the user explicitly asks in the current session. Applies to all tools, including Bash.
+- Report prose in Vietnamese. Do not change preamble, class, or layout unless asked.
+- Before editing report files, follow `.claude/rules/latex-report.md`.
+- Diagrams (architecture, pipeline, data flow, ER, sequence): Excalidraw only. No TikZ, Mermaid, draw.io, or plotting libraries for diagrams. Ask before choosing a tool for data charts.
+- Never launch a PDF viewer. The user runs zathura on `report/build/main.pdf`.
+- No identifying information of previous authors anywhere.
+
+## Report build
+- Config: `report/.latexmkrc` (pdflatex). Output and aux: `report/build/` (latexmk creates `build/Sections/` for `\include`).
+- Build once per task, after all edits: `cd report && latexmk`. Never build per edit. Never clean unless the build is corrupted.
+- If `pgrep -f '[l]atexmk.*-pvc'` finds the user's watcher, do not build; wait a few seconds, then read the log. (Bracket keeps pgrep from matching its own shell.)
+- Errors: `grep -nE ':[0-9]+: |^!' report/build/main.log` must be empty before finishing.
+- Pending placeholders: `[Tên đề tài]`, `[Họ và tên]`, `[MSSV]` (3 rows), `[Ngày tháng năm]` in `report/Sections/1-Title.tex`; `% TODO` in every section file.
+
+## Diagrams
+- Source: `report/diagrams/<name>.excalidraw` (valid Excalidraw JSON; keep editable, never delete).
+- Export (run from `report/`): `excalidraw render diagrams/<name>.excalidraw --scale 2 --out figures/<name>.png` → `report/figures/<name>.png` → `\includegraphics{figures/<name>.png}`. Local render, no login needed.
+- Re-export only diagrams changed in the current task, before the build.
+
+## Dataset
+- `dataset/`: inspect structure with listings, headers, and samples (`head`, schema, row counts). Do not load large files whole into context.
+
+## Application
+Stack undecided. Do not scaffold or pick frameworks until the user decides. Update this section then.
