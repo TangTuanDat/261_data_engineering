@@ -2,6 +2,9 @@
 report/archived/
 report/build/
 
+# Generated research reports
+reports/
+
 # LaTeX (in case anything builds outside report/build)
 *.aux
 *.bbl
@@ -31,8 +34,8 @@ report/build/
 *.xdv
 _minted*/
 
-# Dataset (uncomment if data is large or private)
-# dataset/
+# Dataset: large CSVs stay local; docs in dataset/ are tracked
+dataset/*.csv
 
 # Editors / OS
 .DS_Store

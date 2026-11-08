@@ -1,0 +1,71 @@
+\section*{Danh mục thuật ngữ}
+\addcontentsline{toc}{section}{Danh mục thuật ngữ}
+
+Báo cáo giữ nguyên tiếng Anh cho các thuật ngữ kỹ thuật thường dùng làm tiêu chí hoặc tên khái niệm trong kỹ thuật dữ liệu. Ở lần xuất hiện đầu tiên, thuật ngữ được viết bằng tiếng Việt kèm tiếng Anh trong ngoặc; từ đó về sau báo cáo dùng tiếng Anh.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Tiếng Anh} & \textbf{Tiếng Việt} & \textbf{Ý nghĩa trong báo cáo} \\ \midrule
+    accuracy & độ chính xác & Tỷ lệ dự báo đúng trên toàn bộ mẫu; với chất lượng dữ liệu: dữ liệu biểu diễn đúng giá trị thật \\
+    ACID transaction & giao dịch ACID & Nhóm thao tác được thực hiện trọn vẹn hoặc không thực hiện gì \\
+    application & ứng dụng & Phần mềm mà người dùng cuối dùng để khai thác dữ liệu \\
+    at-least-once & ít nhất một lần & Mỗi bản ghi được xử lý hoặc ghi ra ít nhất một lần, có thể bị lặp \\
+    catalog & danh mục & Nơi lưu tên, lược đồ và vị trí của các bảng \\
+    clustering key & khóa sắp xếp & Phần khóa chính quyết định thứ tự dòng trong một phân vùng Cassandra \\
+    commit log & nhật ký commit & Tệp ghi tuần tự mọi thao tác ghi của Cassandra để khôi phục sau sự cố \\
+    completeness & độ đầy đủ & Dữ liệu có giá trị cho mọi thuộc tính cần thiết \\
+    consistency & tính nhất quán & Dữ liệu không mâu thuẫn với dữ liệu khác \\
+    consistent hashing & băm nhất quán & Cách phân bố dữ liệu giữa các nút theo giá trị băm của khóa \\
+    consumer lag & độ trễ tiêu thụ & Số sự kiện đã vào Kafka nhưng chưa được đọc \\
+    dashboard & bảng điều khiển & Màn hình tổng hợp chỉ số và biểu đồ cho một nhóm người dùng \\
+    data leakage & rò rỉ dữ liệu & Đặc trưng chứa thông tin chưa có tại thời điểm dự báo \\
+    dimension table & bảng chiều & Bảng mô tả ngữ cảnh (sinh viên, học phần, ngày) trong star schema \\
+    event time & thời điểm sự kiện & Thời điểm sự kiện xảy ra, khác với thời điểm hệ thống xử lý nó \\
+    event-time latency & độ trễ theo thời gian sự kiện & Thời gian từ lúc sự kiện sinh ra đến lúc kết quả được ghi ra \\
+    exactly-once & đúng một lần & Mỗi bản ghi ảnh hưởng đến kết quả đúng một lần, kể cả khi có sự cố \\
+    fact table & bảng sự kiện & Bảng chứa các phép đo ở một đơn vị dòng xác định trong star schema \\
+    failure detector & bộ phát hiện lỗi & Thành phần trên mỗi nút Cassandra quyết định một nút khác còn hoạt động hay không \\
+    feature snapshot & ảnh chụp đặc trưng & Tập đặc trưng của sinh viên tính tại một ngày cắt \\
+    feature store & kho đặc trưng & Nơi lưu và cung cấp đặc trưng cho huấn luyện và dự báo \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Thuật ngữ tiếng Anh và tiếng Việt (từ A đến F)}
+  \label{tab:terms}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Tiếng Anh} & \textbf{Tiếng Việt} & \textbf{Ý nghĩa trong báo cáo} \\ \midrule
+    gossip & lan truyền ngang hàng & Giao thức các nút Cassandra trao đổi trạng thái cụm với nhau định kỳ \\
+    heartbeat & nhịp tim & Bộ đếm mỗi nút tăng định kỳ để báo rằng nó còn hoạt động \\
+    hinted handoff & -- & Lưu tạm lệnh ghi cho nút đang lỗi và gửi lại khi nút hoạt động trở lại \\
+    latency & độ trễ & Thời gian từ lúc dữ liệu đến hệ thống đến lúc có kết quả \\
+    lazy evaluation & đánh giá lười & Phép biến đổi chỉ được ghi lại, chỉ thực thi khi cần kết quả \\
+    learning analytics & phân tích học tập & Đo lường, thu thập, phân tích dữ liệu người học để cải thiện việc học \\
+    micro-batch & lô nhỏ & Nhóm sự kiện mà Spark xử lý trong một lần chạy của truy vấn luồng \\
+    partition key & khóa phân vùng & Phần khóa chính quyết định dòng được lưu ở nút nào trong Cassandra \\
+    precision & độ chuẩn xác & Tỷ lệ dự báo ``có nguy cơ'' là đúng \\
+    processing-time latency & độ trễ theo thời gian xử lý & Thời gian từ lúc sự kiện vào Kafka đến lúc kết quả được ghi ra \\
+    recall & độ phủ & Tỷ lệ sinh viên thật sự có nguy cơ được mô hình phát hiện \\
+    reconciliation & đối soát & So khớp số dòng và giá trị tổng giữa nguồn và đích \\
+    replay producer & bộ phát lại & Chương trình phát lại dữ liệu tĩnh thành luồng sự kiện theo ngày mô phỏng \\
+    scalability & khả năng mở rộng & Khả năng xử lý dữ liệu lớn hơn khi thêm tài nguyên \\
+    snapshot & ảnh chụp & Trạng thái dữ liệu tại một thời điểm \\
+    speedup & hệ số tăng tốc & Tỷ số thời gian chạy trên 1 nhân và trên $p$ nhân \\
+    star schema & lược đồ hình sao & Mô hình dữ liệu gồm fact table ở giữa và các dimension table xung quanh \\
+    sustainable throughput & thông lượng bền vững & Tốc độ đầu vào cao nhất mà latency không tăng liên tục \\
+    thread & luồng thực thi & Đơn vị thực thi song song trong một tiến trình \\
+    transaction log & nhật ký giao dịch & Nhật ký các phiên bản của bảng Delta, bảo đảm ACID \\
+    two-phase commit & cam kết hai pha & Giao thức xác nhận ghi ở hai bước để đạt exactly-once \\
+    upsert & ghi đè hoặc chèn & Cập nhật dòng nếu khóa đã có, chèn mới nếu chưa có \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Thuật ngữ tiếng Anh và tiếng Việt (từ G đến U)}
+  \label{tab:terms2}
+\end{table}

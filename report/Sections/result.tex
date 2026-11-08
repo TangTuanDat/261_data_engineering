@@ -1,7 +1,182 @@
-\section{Kết quả đạt được}
+\section{Ứng dụng và đánh giá}
+\label{sec:evaluation}
 
-\subsection{Thiết lập hệ thống}
-% TODO
+Chương này gồm hai phần. Phần đầu trình bày application khai thác dữ liệu cho sáu yêu cầu nghiệp vụ. Phần sau định nghĩa cách đánh giá giải pháp theo ba tiêu chí của đề tài: tính đúng đắn của dữ liệu sau xử lý, hiệu năng của giải pháp kỹ thuật dữ liệu và hiệu quả khai thác dữ liệu qua application. Phương pháp đánh giá được xác định trước khi hiện thực để mỗi tiêu chí có điều kiện đạt rõ ràng; kết quả đo được ghi vào Mục~\ref{subsec:eval-results} sau khi hệ thống chạy hoàn chỉnh.
 
-\subsection{Phân tích và trực quan dữ liệu}
-% TODO
+\subsection{Ứng dụng}
+\label{subsec:application}
+% TODO: trình bày application sau khi chọn công nghệ và hiện thực.
+
+\subsection{Phương pháp đánh giá}
+\label{subsec:eval-method}
+
+Ba tiêu chí được đánh giá theo thứ tự: tính đúng đắn trước, hiệu năng sau. So sánh tốc độ của hai hệ thống chỉ có ý nghĩa khi cả hai cho ra cùng một kết quả; một chương trình chạy nhanh nhưng sai là lỗi phổ biến trong các bài so sánh hiệu năng cơ sở dữ liệu~\cite{raasveldt2018fair}. Vì vậy bộ kiểm tra tính đúng đắn được chạy trên đầu ra của cả giải pháp đã chọn và hai phương án thay thế trước khi đo hiệu năng.
+
+\subsubsection{Tính đúng đắn của dữ liệu}
+
+Theo chuẩn ISO/IEC 25012, chất lượng dữ liệu gồm các đặc tính như độ chính xác (\textit{accuracy}: dữ liệu biểu diễn đúng giá trị thật), độ đầy đủ (\textit{completeness}: có giá trị cho mọi thuộc tính cần thiết) và tính nhất quán (\textit{consistency}: không mâu thuẫn với dữ liệu khác). Chuẩn này cũng phân biệt chất lượng vốn có của dữ liệu với chất lượng mà hệ thống giữ được khi xử lý~\cite{iso25012}. Chương~\ref{sec:data} đã khảo sát chất lượng vốn có của OULAD. Phần này kiểm tra phần thứ hai: đường ống có giữ đúng nội dung dữ liệu nguồn và áp dụng đúng các quy tắc nghiệp vụ hay không.
+
+Mỗi kiểm tra được viết như một ``kiểm thử đơn vị cho dữ liệu'', theo cách tiếp cận của thư viện Deequ~\cite{schelter2018deequ}: một câu truy vấn trả về các dòng vi phạm hoặc một cặp giá trị cần bằng nhau, và kiểm tra đạt khi không có dòng vi phạm. Các kiểm tra được chạy tự động sau mỗi lần chạy đường ống. Bảng~\ref{tab:correctness_tests} liệt kê bộ kiểm tra; các giá trị reconciliation lấy từ kết quả khảo sát ở Bảng~\ref{tab:oulad_scale} và Bảng~\ref{tab:oulad_quality}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}X l@{}}
+    \toprule
+    \textbf{Mã} & \textbf{Kiểm tra} & \textbf{Tầng} & \textbf{Điều kiện đạt} & \textbf{BR} \\ \midrule
+    C1 & Số dòng mỗi bảng Bronze bằng số dòng tệp CSV & Bronze & Bằng nhau cho cả 7 bảng (ví dụ 32.593 và 10.655.280) & Tất cả \\
+    C2 & Bảo toàn lượt nhấp khi gộp dòng lặp & Silver, Gold & Tổng \texttt{sum\_click} bằng 39.605.099 ở mọi tầng; Silver có 8.459.320 dòng; tổng \texttt{n\_source\_rows} bằng 10.655.280 & BR1, BR3--BR5 \\
+    C3 & Khóa chính duy nhất & Silver, Gold & 0 khóa trùng ở mọi bảng & Tất cả \\
+    C4 & Toàn vẹn tham chiếu & Gold & 0 khóa ngoại trong fact table không có trong dimension table & Tất cả \\
+    C5 & Miền giá trị & Silver & \texttt{score} trong [0, 100] hoặc NULL; \texttt{final\_result}, \texttt{assessment\_type}, \texttt{imd\_band} chỉ nhận các giá trị hợp lệ; \texttt{sum\_click} $> 0$ & Tất cả \\
+    C6 & Xử lý giá trị thiếu & Silver & Không còn ký hiệu \texttt{?}; số NULL của mỗi cột bằng số \texttt{?} ở nguồn (ví dụ 1.111 với \texttt{imd\_band}); 11 bài thi có cờ \texttt{deadline\_imputed} & Tất cả \\
+    C7 & Quy tắc nộp bài & Gold & 1.909 dòng bảo lưu có trạng thái ``bảo lưu''; không có dòng ``chưa nộp'' của sinh viên đã hủy đăng ký trước hạn nộp & BR2 \\
+    C8 & Không có data leakage & Gold & Với mọi snapshot, ngày lớn nhất của các sự kiện được dùng không vượt quá ngày cắt; không có cột \texttt{final\_result}, \texttt{date\_unregistration} trong tập đặc trưng; tập huấn luyện và kiểm thử không chung đợt học & BR5 \\
+    C9 & Kết quả luồng bằng kết quả lô & Cassandra & Cảnh báo của nhánh luồng ở mỗi ngày mô phỏng trùng với cảnh báo tính lại theo lô từ Silver, kể cả sau khi dừng và khởi động lại truy vấn Spark giữa chừng & BR1, BR2 \\
+    C10 & Các phương án cho cùng kết quả & Gold & Bảng Gold của phương án B có cùng số dòng và cùng giá trị tổng hợp với giải pháp đã chọn; cảnh báo của phương án A trùng với C9 & Tất cả \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Bộ kiểm tra tính đúng đắn của dữ liệu}
+  \label{tab:correctness_tests}
+\end{table}
+
+Kiểm tra C8 cần thêm một bước đối chứng. Nhóm cố ý tạo một phiên bản đặc trưng có data leakage (thêm \texttt{date\_unregistration} hoặc dùng điểm của các bài nộp sau ngày cắt) và so sánh chất lượng mô hình với phiên bản đúng. Nếu phiên bản có data leakage cho kết quả cao hơn rõ rệt ở các tuần đầu, data leakage là có thật trên OULAD và kiểm tra C8 là cần thiết~\cite{kaufman2012leakage}.
+
+Kiểm tra C9 cần thiết vì Spark chỉ đảm bảo ghi at-least-once khi ghi ra Cassandra (Mục~\ref{subsec:processing}). Kiểm tra này xác nhận rằng thiết kế ghi đè theo khóa chính đủ để kết quả không phụ thuộc vào việc một micro-batch bị ghi một hay nhiều lần.
+
+\subsubsection{Hiệu năng của giải pháp kỹ thuật dữ liệu}
+
+\paragraph{Nhánh luồng.} Nhóm dùng ba đại lượng do Karimov và cộng sự định nghĩa~\cite{karimov2018benchmarking}:
+
+\begin{itemize}
+    \item \textbf{Độ trễ theo thời gian sự kiện (\textit{event-time latency}):} khoảng thời gian từ lúc sự kiện được sinh ra đến lúc kết quả tương ứng được ghi ra đích. Replay producer gắn thời điểm sinh \texttt{gen\_ts} vào mỗi sự kiện; Spark ghi kèm thời điểm ghi vào Cassandra.
+    \item \textbf{Độ trễ theo thời gian xử lý (\textit{processing-time latency}):} khoảng thời gian từ lúc sự kiện vào Kafka đến lúc kết quả được ghi ra, dùng dấu thời gian của bản ghi Kafka làm thời điểm vào hệ thống.
+    \item \textbf{Thông lượng bền vững (\textit{sustainable throughput}):} tốc độ đầu vào cao nhất mà hệ thống xử lý được mà latency không tăng liên tục theo thời gian.
+\end{itemize}
+
+Khi đo hiệu năng, replay producer không chờ theo ngày mô phỏng mà gửi sự kiện với tốc độ cố định (số sự kiện mỗi giây), chạy như một tiến trình riêng. Sustainable throughput được tìm bằng cách bắt đầu từ tốc độ cao rồi giảm dần cho đến khi latency và độ trễ tiêu thụ (\textit{consumer lag}) của Kafka không còn tăng. Theo phương pháp của Karimov và cộng sự, 25\% dữ liệu đầu được bỏ qua để hệ thống ổn định, và latency được báo cáo bằng các phân vị 50, 95 và 99~\cite{karimov2018benchmarking}. Mỗi cấu hình được chạy ít nhất ba lần. Các tham số ảnh hưởng đến kết quả, gồm chu kỳ kích hoạt micro-batch, số offset tối đa mỗi lô, số phân vùng trao đổi và ngưỡng watermark của Spark, cùng mức song song và chu kỳ checkpoint của Flink, được ghi lại cùng kết quả. Cùng một luồng sự kiện được phát cho Spark và Flink (phương án A).
+
+\paragraph{Nhánh theo lô.} Nhóm đo thời gian chạy của từng bước Bronze, Silver và Gold trên các quy mô dữ liệu khác nhau:
+
+\begin{itemize}
+    \item \textbf{Quy mô nhỏ hơn dữ liệu gốc:} 10\%, 25\%, 50\% và 100\% số lượt đăng ký, lấy mẫu theo sinh viên để giữ nguyên toàn bộ dữ liệu của mỗi sinh viên được chọn.
+    \item \textbf{Quy mô lớn hơn dữ liệu gốc:} nhân bản dữ liệu 2, 4 và 8 lần, mỗi bản sao được cộng thêm một khoảng cố định vào mã sinh viên để khóa không trùng và các kiểm tra C3, C4 vẫn đạt.
+    \item \textbf{Mức song song:} Spark chạy cục bộ với 1, 2, 4 và 8 nhân; DuckDB chạy với cùng số thread. Hệ số tăng tốc (\textit{speedup}) được tính bằng $S(p) = T(1) / T(p)$, với $T(p)$ là thời gian chạy trên $p$ nhân.
+\end{itemize}
+
+Mục tiêu của phép đo nhiều quy mô là tìm điểm, nếu có, mà Spark bắt đầu nhanh hơn DuckDB (phương án B) trên cùng một máy, theo tinh thần của chỉ số COST~\cite{mcsherry2015cost}. Lần chạy đầu (bộ nhớ đệm trống) và các lần chạy sau được báo cáo riêng. Nhóm áp dụng các khuyến nghị của Raasveldt và cộng sự để so sánh công bằng: công bố đủ cấu hình để lặp lại được, tối ưu cả hai hệ thống ở mức tương đương, kiểm tra kết quả trước khi so thời gian và tách thời gian tiền xử lý khỏi thời gian truy vấn~\cite{raasveldt2018fair}.
+
+\paragraph{Truy vấn phục vụ.} Thời gian phản hồi của các truy vấn mà application gửi đi được đo bằng phân vị 50 và 95 trên ít nhất 100 lần gọi: truy vấn Cassandra cho BR1, BR2 và BR5, và truy vấn SQL trên tầng Gold cho BR3, BR4 và BR6 (qua Spark SQL và qua DuckDB).
+
+\paragraph{Môi trường đo.} Mọi phép đo chạy trên cùng một máy tính cá nhân, các dịch vụ chạy trong container với giới hạn bộ nhớ cố định. Cấu hình phần cứng và phiên bản phần mềm được ghi ở Bảng~\ref{tab:eval_env}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    \textbf{Thành phần} & \textbf{Cấu hình} \\ \midrule
+    CPU, RAM, hệ điều hành & [kết quả] \\
+    Docker và giới hạn bộ nhớ từng dịch vụ & [kết quả] \\
+    Kafka, Spark, Delta Lake & [kết quả] \\
+    Hive Metastore, Cassandra & [kết quả] \\
+    Flink, DuckDB & [kết quả] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Môi trường đánh giá}
+  \label{tab:eval_env}
+\end{table}
+
+\subsubsection{Hiệu quả khai thác dữ liệu qua application}
+
+Đánh giá hiệu quả trả lời câu hỏi: mỗi nhóm người dùng có lấy được thông tin họ cần từ application một cách đúng và nhanh hay không. Một tổng quan về các dashboard learning analytics ghi nhận rằng phần lớn nghiên cứu chỉ đánh giá ở mức thăm dò~\cite{schwendimann2017perceiving}. Đề tài cũng không thể đo tác động thật lên kết quả học tập, nên nhóm đánh giá ở ba mức có thể kiểm chứng được.
+
+\paragraph{Kiểm thử theo yêu cầu.} Mỗi yêu cầu nghiệp vụ có một tác vụ cụ thể với đáp án chuẩn tính bằng một câu SQL độc lập trên tầng Silver (Bảng~\ref{tab:effectiveness_tasks}). Yêu cầu được coi là đạt khi application cho ra đúng đáp án chuẩn.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{BR} & \textbf{Người dùng} & \textbf{Tác vụ kiểm thử} & \textbf{Tiêu chí chấp nhận} \\ \midrule
+    BR1 & Giảng viên hướng dẫn & Liệt kê sinh viên của một lớp không hoạt động từ $N$ ngày trở lên tại ngày mô phỏng $d$ & Danh sách trùng đáp án chuẩn; cảnh báo xuất hiện trên application chậm nhất [ngưỡng] giây sau khi ngày $d$ được phát \\
+    BR2 & Giảng viên, trưởng học phần & Liệt kê sinh viên chưa nộp bài TMA đầu tiên của một lớp & Danh sách trùng đáp án chuẩn, không chứa sinh viên đã hủy đăng ký hoặc có kết quả bảo lưu \\
+    BR3 & Sinh viên & Xem vị trí của mình so với lớp và nhóm sinh viên đạt ở một tuần & Giá trị trên biểu đồ trùng với bảng mart tương ứng \\
+    BR4 & Nhà thiết kế học phần & Tìm năm học liệu ít được dùng nhất của một lớp & Danh sách trùng đáp án chuẩn \\
+    BR5 & Nhóm hỗ trợ sinh viên & Xem danh sách sinh viên có điểm rủi ro cao nhất ở tuần 4 & Chỉ số mô hình ở Bảng~\ref{tab:result_model} tốt hơn mô hình cơ sở \\
+    BR6 & Ban quản lý & So sánh tỷ lệ rút học phần giữa nhóm IMD thấp nhất và cao nhất & Số liệu trùng đáp án chuẩn \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Tác vụ kiểm thử hiệu quả khai thác dữ liệu}
+  \label{tab:effectiveness_tasks}
+\end{table}
+
+\paragraph{Thử nghiệm với người dùng.} Từ 5 đến 8 người tham gia đóng vai các nhóm người dùng và thực hiện các tác vụ ở Bảng~\ref{tab:effectiveness_tasks}. Nhóm ghi lại tỷ lệ hoàn thành đúng, thời gian thực hiện và số lần thao tác sai. Sau phần tác vụ, người tham gia trả lời bảng hỏi SUS gồm 10 câu về khả năng sử dụng~\cite{brooke1996sus}; điểm SUS được diễn giải theo thang tính từ của Bangor và cộng sự~\cite{bangor2009sus}. Người tham gia cũng trả lời một số câu hỏi rút gọn từ khung đánh giá EFLA, khung được xây dựng riêng cho công cụ learning analytics~\cite{scheffel2017efla}. Với số người tham gia nhỏ, các kết quả này chỉ được báo cáo ở dạng thống kê mô tả.
+
+\paragraph{Chất lượng dự báo (BR5).} Mô hình được huấn luyện trên các đợt học năm 2013 và kiểm thử trên các đợt năm 2014. Vì nhãn ``có nguy cơ'' và ``không có nguy cơ'' có tỷ lệ gần nhau nhưng nhóm người dùng chỉ có thể liên hệ một số ít sinh viên mỗi tuần, nhóm báo cáo AUC-ROC, AUC-PR, độ chuẩn xác (\textit{precision}) và recall trên lớp có nguy cơ, cùng recall trong 10\% sinh viên có điểm rủi ro cao nhất. Các chỉ số được tính tại các tuần 1, 2, 4 và 8 để thấy sự đánh đổi giữa dự báo sớm và dự báo chính xác. Mô hình được so với một mô hình cơ sở đơn giản: đánh dấu có nguy cơ những sinh viên không có hoạt động nào trong hai tuần đầu hoặc không nộp bài đánh giá đầu tiên.
+
+\subsection{Kết quả đánh giá}
+\label{subsec:eval-results}
+
+Các bảng dưới đây được điền sau khi hệ thống được hiện thực và chạy trên môi trường ở Bảng~\ref{tab:eval_env}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Kiểm tra} & \textbf{Giải pháp chọn} & \textbf{Phương án A} & \textbf{Phương án B} \\ \midrule
+    C1--C8 & [kết quả] & -- & [kết quả] \\
+    C9 & [kết quả] & [kết quả] & -- \\
+    C10 & -- & [kết quả] & [kết quả] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Kết quả kiểm tra tính đúng đắn}
+  \label{tab:result_correctness}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    \textbf{Đại lượng (nhánh luồng)} & \textbf{Spark Structured Streaming} & \textbf{Flink (phương án A)} \\ \midrule
+    Sustainable throughput (sự kiện/giây) & [kết quả] & [kết quả] \\
+    Event-time latency p50 / p95 / p99 & [kết quả] & [kết quả] \\
+    Processing-time latency p50 / p95 / p99 & [kết quả] & [kết quả] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Kết quả hiệu năng nhánh luồng}
+  \label{tab:result_streaming}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    \textbf{Quy mô dữ liệu (nhánh lô)} & \textbf{Spark + Delta Lake (giây)} & \textbf{DuckDB, phương án B (giây)} \\ \midrule
+    10\% / 25\% / 50\% & [kết quả] & [kết quả] \\
+    100\% & [kết quả] & [kết quả] \\
+    2$\times$ / 4$\times$ / 8$\times$ & [kết quả] & [kết quả] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Kết quả hiệu năng nhánh theo lô}
+  \label{tab:result_batch}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    \textbf{Mô hình} & \textbf{AUC-ROC} & \textbf{AUC-PR} & \textbf{Recall lớp có nguy cơ} & \textbf{Recall top 10\%} \\ \midrule
+    Mô hình cơ sở & [kết quả] & [kết quả] & [kết quả] & [kết quả] \\
+    Mô hình BR5 & [kết quả] & [kết quả] & [kết quả] & [kết quả] \\
+    \bottomrule
+  \end{tabular}
+  \caption{Kết quả mô hình dự báo rủi ro tại tuần 4 trên các đợt học năm 2014}
+  \label{tab:result_model}
+\end{table}
+
+% TODO: bảng kết quả kiểm thử theo yêu cầu, thời gian phản hồi truy vấn, điểm SUS và EFLA sau khi thử nghiệm với người dùng.

@@ -1,6 +1,211 @@
-\section{Yêu cầu Nghiệp vụ}
-\subsection{Use case}
-% TODO
+\section{Bên liên quan và yêu cầu nghiệp vụ}
+\label{sec:requirements}
 
-\subsection{Giải quyết các Thách thức}
-% TODO
+Chương này xác định ai sẽ dùng dữ liệu sau khi được xử lý và họ cần dữ liệu để làm gì. Từ các nhóm người dùng, nhóm xây dựng sáu yêu cầu nghiệp vụ (BR1--BR6), mỗi yêu cầu gắn với một mục tiêu của nhà trường và một nhu cầu cụ thể về kỹ thuật dữ liệu. Cuối chương tổng hợp nhu cầu sử dụng dữ liệu của các yêu cầu này: dùng bảng nào, cần dữ liệu mới đến mức nào và ở độ chi tiết nào.
+
+\subsection{Bên liên quan và nhóm người dùng}
+\label{subsec:stakeholders}
+
+Trong một trường đại học đào tạo từ xa như OU, sinh viên ít gặp trực tiếp giảng viên. Dấu vết học tập chủ yếu nằm trong VLE và hệ thống đánh giá. Nhóm xác định sáu nhóm người dùng có thể khai thác dữ liệu này (Bảng~\ref{tab:stakeholders}).
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{2.6cm}l@{}}
+    \toprule
+    \textbf{Nhóm người dùng} & \textbf{Nhu cầu dữ liệu} & \textbf{Tần suất dùng} & \textbf{Yêu cầu} \\ \midrule
+    Giảng viên hướng dẫn (\textit{tutor}) & Biết sớm sinh viên nào ngừng tương tác hoặc chưa nộp bài để liên hệ hỗ trợ & Hằng ngày & BR1, BR2 \\
+    Trưởng học phần (\textit{module leader}) & Theo dõi tình hình nộp bài và phân bố điểm; xem học liệu nào được dùng & Hằng tuần, sau mỗi hạn nộp & BR2, BR4 \\
+    Sinh viên & Tự đánh giá mức độ tham gia và kết quả so với lớp & Hằng tuần & BR3 \\
+    Nhà thiết kế học phần (\textit{course designer}) & Biết học liệu nào hữu ích, học liệu nào bị bỏ qua để điều chỉnh nội dung & Cuối mỗi đợt học & BR4 \\
+    Nhóm hỗ trợ sinh viên và nhà khoa học dữ liệu & Danh sách sinh viên có nguy cơ; bộ dữ liệu đặc trưng sạch để xây dựng mô hình & Hằng tuần & BR5 \\
+    Ban quản lý và phòng duy trì người học & Tỷ lệ đạt, trượt, rút học phần theo học phần và theo nhóm sinh viên; phát hiện chênh lệch công bằng & Mỗi đợt học & BR6 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Các nhóm người dùng và nhu cầu dữ liệu}
+  \label{tab:stakeholders}
+\end{table}
+
+Các nhóm này khác nhau về độ mới của dữ liệu mà họ cần. Giảng viên hướng dẫn cần biết sớm khi một sinh viên ngừng học để liên hệ kịp thời, còn ban quản lý xem số liệu tổng hợp theo đợt học. Vì vậy hệ thống có hai nhánh xử lý: nhánh luồng cho dữ liệu cần mới và nhánh theo lô cho dữ liệu tổng hợp (Chương~\ref{sec:solution}).
+
+\subsection{Yêu cầu nghiệp vụ}
+\label{subsec:business-requirements}
+
+Đề tài có ba thành viên nên cần tối thiểu sáu yêu cầu nghiệp vụ. Mỗi yêu cầu dưới đây được mô tả bằng một bảng gồm: người dùng, mục tiêu nghiệp vụ, nội dung yêu cầu, dữ liệu sử dụng, nhu cầu kỹ thuật dữ liệu và cách minh họa trên application. Nhu cầu kỹ thuật dữ liệu được nêu ở mức chức năng; công nghệ cụ thể được chọn ở Chương~\ref{sec:solution} và Chương~\ref{sec:tech}.
+
+\subsubsection{BR1: Cảnh báo sinh viên giảm tương tác cho giảng viên}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Giảng viên hướng dẫn \\
+    Mục tiêu nghiệp vụ & Giảm tỷ lệ rút học phần bằng cách liên hệ sinh viên ngay khi mức tương tác giảm \\
+    Yêu cầu & Đánh dấu sinh viên khi không có hoạt động trên VLE trong $N$ ngày liên tiếp, hoặc khi số lượt nhấp trong tuần thấp hơn đáng kể so với trung vị của học phần ($N$ và ngưỡng cấu hình được) \\
+    Dữ liệu & \texttt{studentVle}, \texttt{studentRegistration}, \texttt{studentInfo} \\
+    Nhu cầu kỹ thuật dữ liệu & Luồng sự kiện lượt nhấp được phát lại theo ngày mô phỏng; xử lý luồng tính tổng lượt nhấp theo cửa sổ thời gian cho từng sinh viên và so sánh với thống kê của lớp; ghi cảnh báo vào kho phục vụ có độ trễ (\textit{latency}) thấp \\
+    Minh họa trên application & Danh sách cảnh báo của giảng viên, tự cập nhật khi ngày mô phỏng tăng \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR1}
+  \label{tab:br1}
+\end{table}
+
+BR1 cần kỹ thuật dữ liệu vì điều kiện cảnh báo phụ thuộc vào trạng thái tích lũy của từng sinh viên qua nhiều ngày và vào thống kê của cả lớp, vốn thay đổi theo thời gian. Nếu mỗi lần giảng viên mở trang, application phải quét lại hàng triệu dòng tương tác, latency sẽ không chấp nhận được. Đường ống phải tính sẵn trạng thái này khi dữ liệu đến, loại các sinh viên đã hủy đăng ký và lưu kết quả theo cách tra cứu nhanh được theo giảng viên và học phần.
+
+\subsubsection{BR2: Theo dõi tình hình nộp bài đánh giá}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Giảng viên hướng dẫn, trưởng học phần \\
+    Mục tiêu nghiệp vụ & Tăng tỷ lệ hoàn thành bài đánh giá \\
+    Yêu cầu & Với mỗi bài đánh giá, cho biết sinh viên nào nộp đúng hạn, nộp muộn hoặc chưa nộp; hiển thị phân bố điểm theo loại bài (TMA, CMA, Exam) \\
+    Dữ liệu & \texttt{assessments}, \texttt{studentAssessment}, \texttt{studentRegistration} \\
+    Nhu cầu kỹ thuật dữ liệu & Nối bài nộp với hạn nộp; xử lý bài thi thiếu hạn nộp và kết quả bảo lưu; loại sinh viên đã hủy đăng ký trước hạn nộp \\
+    Minh họa trên application & Trang chi tiết từng bài đánh giá kèm danh sách sinh viên chưa nộp \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR2}
+  \label{tab:br2}
+\end{table}
+
+Bảng \texttt{studentAssessment} chỉ chứa các lần đã nộp, nên muốn biết ai chưa nộp phải lấy toàn bộ sinh viên đang học tại thời điểm hạn nộp rồi trừ đi những người đã nộp. Nếu không loại các sinh viên đã hủy đăng ký trước hạn, danh sách sẽ lẫn những người không còn theo học. Nếu không xử lý kết quả bảo lưu, sinh viên học lại sẽ bị tính là nộp bài trong đợt hiện tại. Các quy tắc này cần được cài đặt một lần trong đường ống thay vì lặp lại ở từng truy vấn của application.
+
+\subsubsection{BR3: Bảng theo dõi tiến độ cá nhân cho sinh viên}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Sinh viên \\
+    Mục tiêu nghiệp vụ & Hỗ trợ sinh viên tự điều chỉnh việc học và nâng tỷ lệ đạt \\
+    Yêu cầu & Sinh viên so sánh mức tương tác hằng tuần và điểm số của mình với lớp hiện tại và với ``lộ trình điển hình'' của các sinh viên đã đạt ở các đợt trước \\
+    Dữ liệu & \texttt{studentVle}, \texttt{studentAssessment}, dữ liệu các đợt học trước \\
+    Nhu cầu kỹ thuật dữ liệu & Bảng phân vị của lớp tính sẵn theo học phần và tuần; bảng chuẩn ``sinh viên đạt'' xây dựng từ dữ liệu lịch sử \\
+    Minh họa trên application & Trang cá nhân hiển thị ba đường: sinh viên, lớp hiện tại và nhóm sinh viên đạt \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR3}
+  \label{tab:br3}
+\end{table}
+
+So sánh với lớp đòi hỏi phân vị của toàn lớp ở từng tuần, còn so sánh với nhóm đạt đòi hỏi dữ liệu của các đợt học trước cùng học phần. Cả hai đều là phép tính trên toàn bộ dữ liệu tương tác, không phù hợp để tính khi có yêu cầu. Đường ống tính sẵn các bảng này theo lô và tách theo loại đợt học (B hoặc J), vì cấu trúc học phần giữa hai loại đợt có thể khác nhau.
+
+\subsubsection{BR4: Đánh giá hiệu quả học liệu}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Nhà thiết kế học phần, trưởng học phần \\
+    Mục tiêu nghiệp vụ & Dồn ngân sách sản xuất nội dung vào những học liệu thực sự giúp sinh viên \\
+    Yêu cầu & Thống kê mức sử dụng theo \texttt{activity\_type}; liệt kê học liệu không hoặc hiếm khi được dùng; so sánh tuần sử dụng thực tế với tuần dự kiến (\texttt{week\_from}, \texttt{week\_to}); tìm học liệu được sinh viên đạt dùng nhiều hơn hẳn so với sinh viên trượt \\
+    Dữ liệu & \texttt{vle}, \texttt{studentVle}, \texttt{studentInfo} \\
+    Nhu cầu kỹ thuật dữ liệu & Gom nhóm theo lô trên toàn bộ khoảng 10,6 triệu dòng tương tác, phân vùng theo học phần và đợt học \\
+    Minh họa trên application & Bản đồ nhiệt (\textit{heatmap}) học liệu theo tuần và bảng xếp hạng học liệu cho từng học phần \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR4}
+  \label{tab:br4}
+\end{table}
+
+BR4 phải xử lý toàn bộ dữ liệu tương tác: mỗi dòng được nối với thông tin học liệu và với kết quả cuối kỳ của sinh viên. Ngoài ra, chỉ 1.121 trên 6.364 học liệu có tuần dự kiến (Mục~\ref{subsubsec:oulad-quality}), nên phép so sánh ``thực tế với dự kiến'' chỉ áp dụng cho nhóm này và đường ống phải ghi rõ phạm vi đó.
+
+\subsubsection{BR5: Bộ dữ liệu và điểm rủi ro sớm}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Nhóm hỗ trợ sinh viên, nhà khoa học dữ liệu \\
+    Mục tiêu nghiệp vụ & Dự báo sinh viên trượt hoặc rút học phần từ khoảng tuần thứ 4, khi can thiệp còn hiệu quả \\
+    Yêu cầu & Snapshot đặc trưng (\textit{feature snapshot}) hằng tuần cho từng sinh viên: lượt nhấp tích lũy, số ngày hoạt động, điểm các bài đã nộp, số lần học lại, số tín chỉ đang học và thông tin nhân khẩu học. Mỗi snapshot phải đúng tại thời điểm chụp (\textit{point-in-time correct}), không chứa dữ liệu phát sinh sau ngày chụp. Snapshot là đầu vào của điểm rủi ro hiển thị trên application \\
+    Dữ liệu & Tất cả các bảng; \texttt{final\_result} làm nhãn \\
+    Nhu cầu kỹ thuật dữ liệu & Đường ống tạo snapshot đóng vai trò một kho đặc trưng (\textit{feature store}) đơn giản; ngăn rò rỉ dữ liệu (\textit{data leakage}) tương lai; xử lý mất cân bằng nhãn \\
+    Minh họa trên application & Điểm rủi ro của từng sinh viên, tính bằng một mô hình đơn giản như hồi quy logistic hoặc gradient boosting \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR5}
+  \label{tab:br5}
+\end{table}
+
+Rủi ro lớn nhất của BR5 là data leakage. Nếu đặc trưng tuần thứ 4 vô tình dùng điểm của một bài nộp ở tuần thứ 10, kết quả thử nghiệm sẽ cao hơn nhiều so với khi triển khai thật. Vì vậy mỗi đặc trưng phải được tính chỉ từ các sự kiện có ngày nhỏ hơn hoặc bằng ngày chụp, và tính chất này phải kiểm tra được bằng chương trình (Chương~\ref{sec:evaluation}). Mô hình được huấn luyện trên các đợt học trước và chấm điểm cho đợt hiện tại, giống cách hệ thống được dùng trong thực tế.
+
+\subsubsection{BR6: Phân tích kết quả học tập và rút học phần cho ban quản lý}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Trường} & \textbf{Nội dung} \\ \midrule
+    Người dùng & Ban quản lý nhà trường, phòng duy trì người học \\
+    Mục tiêu nghiệp vụ & Quyết định nơi đầu tư nguồn lực hỗ trợ và phát hiện chênh lệch về công bằng \\
+    Yêu cầu & Tỷ lệ Distinction, Pass, Fail, Withdrawn theo học phần và đợt học; thời điểm sinh viên rút học phần trong đợt (từ \texttt{date\_unregistration}); phân tích theo \texttt{imd\_band}, vùng, \texttt{age\_band}, khuyết tật, trình độ đầu vào và khối lượng học (\texttt{studied\_credits}) \\
+    Dữ liệu & \texttt{studentInfo}, \texttt{studentRegistration}, \texttt{courses} \\
+    Nhu cầu kỹ thuật dữ liệu & Lược đồ hình sao (\textit{star schema}) ở tầng phân tích \\
+    Minh họa trên application & Dashboard cho ban quản lý có bộ lọc và biểu đồ thời điểm rút học phần \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Yêu cầu BR6}
+  \label{tab:br6}
+\end{table}
+
+Câu hỏi của ban quản lý thường cắt dữ liệu theo nhiều chiều cùng lúc, ví dụ tỷ lệ rút học phần của sinh viên thuộc nhóm IMD thấp nhất ở học phần FFF đợt 2014J. Star schema với một bảng sự kiện (\textit{fact table}) về kết quả đăng ký và các bảng chiều (\textit{dimension table}) về sinh viên, học phần và thời gian giúp các truy vấn dạng này đơn giản và nhanh. Các chiều cũng phải được làm sạch trước, chẳng hạn nhãn \texttt{imd\_band} không nhất quán, nếu không cùng một nhóm sinh viên sẽ bị tách thành hai nhóm trên biểu đồ.
+
+\subsection{Nhu cầu sử dụng dữ liệu}
+\label{subsec:data-needs}
+
+Bảng~\ref{tab:br_tables} cho biết mỗi yêu cầu sử dụng những bảng nào của bộ dữ liệu. \texttt{studentVle} và \texttt{studentInfo} xuất hiện ở hầu hết các yêu cầu, nên chất lượng của hai bảng này ảnh hưởng đến nhiều tính năng nhất.
+
+\begin{table}[H]
+  \centering
+  \footnotesize
+  \begin{tabular}{@{}lccccccc@{}}
+    \toprule
+    \textbf{Yêu cầu} & \texttt{courses} & \texttt{assessments} & \texttt{vle} & \texttt{studentInfo} & \texttt{studentReg.} & \texttt{studentAss.} & \texttt{studentVle} \\ \midrule
+    BR1 &  &  &  & $\checkmark$ & $\checkmark$ &  & $\checkmark$ \\
+    BR2 &  & $\checkmark$ &  &  & $\checkmark$ & $\checkmark$ &  \\
+    BR3 &  &  &  &  &  & $\checkmark$ & $\checkmark$ \\
+    BR4 &  &  & $\checkmark$ & $\checkmark$ &  &  & $\checkmark$ \\
+    BR5 & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ & $\checkmark$ \\
+    BR6 & $\checkmark$ &  &  & $\checkmark$ & $\checkmark$ &  &  \\
+    \bottomrule
+  \end{tabular}
+  \caption{Các bảng dữ liệu được sử dụng bởi từng yêu cầu}
+  \label{tab:br_tables}
+\end{table}
+
+Ngoài nguồn dữ liệu, các yêu cầu còn khác nhau về độ mới, độ chi tiết và độ sâu lịch sử (Bảng~\ref{tab:br_needs}). Hai yêu cầu đầu cần dữ liệu gần thời gian thực; bốn yêu cầu còn lại chấp nhận cập nhật theo tuần hoặc theo đợt học nhưng cần dữ liệu lịch sử của nhiều đợt.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Yêu cầu} & \textbf{Độ mới} & \textbf{Độ chi tiết} & \textbf{Lịch sử cần dùng} \\ \midrule
+    BR1 & Gần thời gian thực (mỗi ngày mô phỏng) & Sinh viên $\times$ ngày & Đợt hiện tại \\
+    BR2 & Gần thời gian thực đến hằng ngày & Sinh viên $\times$ bài đánh giá & Đợt hiện tại \\
+    BR3 & Hằng tuần & Sinh viên $\times$ tuần & Đợt hiện tại và các đợt trước cùng học phần \\
+    BR4 & Hằng tuần hoặc cuối đợt & Học liệu $\times$ tuần & Tất cả các đợt \\
+    BR5 & Hằng tuần & Sinh viên $\times$ tuần (snapshot) & Các đợt trước để huấn luyện, đợt hiện tại để chấm điểm \\
+    BR6 & Mỗi đợt học & Lượt đăng ký & Tất cả các đợt \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Độ mới, độ chi tiết và lịch sử dữ liệu theo từng yêu cầu}
+  \label{tab:br_needs}
+\end{table}
+
+Từ hai bảng trên, có ba nhu cầu chung mà đường ống dữ liệu phải đáp ứng: một nhánh xử lý luồng cho BR1 và BR2; một nhánh xử lý theo lô trên toàn bộ dữ liệu lịch sử cho BR3--BR6; và một tầng dữ liệu đã làm sạch dùng chung cho cả hai nhánh, để các con số trên mọi màn hình của application nhất quán với nhau. Chương~\ref{sec:data} mô tả chi tiết nguồn dữ liệu và những đặc điểm mà đường ống phải xử lý.

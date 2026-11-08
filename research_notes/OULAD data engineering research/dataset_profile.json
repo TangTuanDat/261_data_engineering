@@ -1,0 +1,253 @@
+{
+ "courses": {
+  "rows": 22,
+  "missing": {},
+  "ranges": {
+   "module_presentation_length": [
+    234,
+    269
+   ]
+  },
+  "negatives": {},
+  "modules": [
+   "AAA",
+   "BBB",
+   "CCC",
+   "DDD",
+   "EEE",
+   "FFF",
+   "GGG"
+  ],
+  "presentations": {
+   "2013J": 6,
+   "2014J": 7,
+   "2013B": 3,
+   "2014B": 6
+  }
+ },
+ "assessments": {
+  "rows": 206,
+  "missing": {
+   "date": 11
+  },
+  "ranges": {
+   "date": [
+    12,
+    261
+   ],
+   "weight": [
+    0,
+    100
+   ]
+  },
+  "negatives": {},
+  "types": {
+   "TMA": 106,
+   "Exam": 24,
+   "CMA": 76
+  },
+  "missing_date_by_type": {
+   "Exam": 11
+  }
+ },
+ "vle": {
+  "rows": 6364,
+  "missing": {
+   "week_from": 5243,
+   "week_to": 5243
+  },
+  "ranges": {
+   "week_from": [
+    0,
+    29
+   ],
+   "week_to": [
+    0,
+    29
+   ]
+  },
+  "negatives": {},
+  "activity_types": {
+   "resource": 2660,
+   "subpage": 1055,
+   "oucontent": 996,
+   "url": 886,
+   "forumng": 194,
+   "quiz": 127,
+   "page": 102,
+   "oucollaborate": 82,
+   "questionnaire": 61,
+   "ouwiki": 49,
+   "dataplus": 28,
+   "externalquiz": 26,
+   "homepage": 22,
+   "glossary": 21,
+   "ouelluminate": 21,
+   "dualpane": 20,
+   "repeatactivity": 5,
+   "htmlactivity": 4,
+   "sharedsubpage": 3,
+   "folder": 2
+  }
+ },
+ "studentInfo": {
+  "rows": 32593,
+  "missing": {
+   "imd_band": 1111
+  },
+  "ranges": {
+   "num_of_prev_attempts": [
+    0,
+    6
+   ],
+   "studied_credits": [
+    30,
+    655
+   ]
+  },
+  "negatives": {},
+  "final_result": {
+   "Pass": 12361,
+   "Withdrawn": 10156,
+   "Fail": 7052,
+   "Distinction": 3024
+  },
+  "final_result_pct": {
+   "Pass": 37.9,
+   "Withdrawn": 31.2,
+   "Fail": 21.6,
+   "Distinction": 9.3
+  },
+  "distributions": {
+   "gender": {
+    "M": 17875,
+    "F": 14718
+   },
+   "region": {
+    "Scotland": 3446,
+    "East Anglian Region": 3340,
+    "London Region": 3216,
+    "South Region": 3092,
+    "North Western Region": 2906,
+    "West Midlands Region": 2582,
+    "South West Region": 2436,
+    "East Midlands Region": 2365,
+    "South East Region": 2111,
+    "Wales": 2086,
+    "Yorkshire Region": 2006,
+    "North Region": 1823,
+    "Ireland": 1184
+   },
+   "highest_education": {
+    "A Level or Equivalent": 14045,
+    "Lower Than A Level": 13158,
+    "HE Qualification": 4730,
+    "No Formal quals": 347,
+    "Post Graduate Qualification": 313
+   },
+   "imd_band": {
+    "20-30%": 3654,
+    "30-40%": 3539,
+    "10-20": 3516,
+    "0-10%": 3311,
+    "40-50%": 3256,
+    "50-60%": 3124,
+    "60-70%": 2905,
+    "70-80%": 2879,
+    "80-90%": 2762,
+    "90-100%": 2536,
+    "?": 1111
+   },
+   "age_band": {
+    "0-35": 22944,
+    "35-55": 9433,
+    "55<=": 216
+   },
+   "disability": {
+    "N": 29429,
+    "Y": 3164
+   }
+  },
+  "distinct_students": 28785,
+  "duplicate_composite_keys": 0,
+  "students_in_multiple_module_presentations": 3538
+ },
+ "studentRegistration": {
+  "rows": 32593,
+  "missing": {
+   "date_unregistration": 22521,
+   "date_registration": 45
+  },
+  "ranges": {
+   "date_registration": [
+    -322,
+    167
+   ],
+   "date_unregistration": [
+    -365,
+    444
+   ]
+  },
+  "negatives": {
+   "date_registration": 32312,
+   "date_unregistration": 2678
+  }
+ },
+ "studentAssessment": {
+  "rows": 173912,
+  "missing": {
+   "score": 173
+  },
+  "ranges": {
+   "date_submitted": [
+    -11,
+    608
+   ],
+   "score": [
+    0,
+    100
+   ]
+  },
+  "negatives": {
+   "date_submitted": 2057
+  },
+  "banked_rows": 1909
+ },
+ "studentVle": {
+  "rows": 10655280,
+  "total_sum_click": 39605099,
+  "max_sum_click": 6977,
+  "date_range": [
+   -25,
+   269
+  ],
+  "rows_with_negative_date": 688988,
+  "distinct_student_site_day_keys": 8459320,
+  "keys_with_duplicates": 1614505,
+  "extra_duplicate_rows": 2195960,
+  "rows_per_module_presentation": {
+   "AAA-2013J": 180982,
+   "AAA-2014J": 169316,
+   "BBB-2013B": 403266,
+   "BBB-2013J": 452638,
+   "BBB-2014B": 273236,
+   "BBB-2014J": 438424,
+   "CCC-2014B": 496181,
+   "CCC-2014J": 711646,
+   "DDD-2013B": 536837,
+   "DDD-2013J": 680806,
+   "DDD-2014B": 379942,
+   "DDD-2014J": 568901,
+   "EEE-2013J": 356262,
+   "EEE-2014B": 202224,
+   "EEE-2014J": 402947,
+   "FFF-2013B": 946765,
+   "FFF-2013J": 1172101,
+   "FFF-2014B": 685274,
+   "FFF-2014J": 1210359,
+   "GGG-2013J": 145995,
+   "GGG-2014B": 123319,
+   "GGG-2014J": 117859
+  }
+ }
+}

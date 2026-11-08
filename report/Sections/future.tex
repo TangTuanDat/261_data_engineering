@@ -1,7 +1,34 @@
-\section{Định hướng phát triển}
+\section{Kết luận và hướng phát triển}
+\label{sec:conclusion}
 
-\subsection{Công việc đã làm được}
-% TODO
+\subsection{Kết luận}
 
-\subsection{Hướng phát triển của đề tài}
-% TODO
+Đề tài xây dựng giải pháp kỹ thuật dữ liệu cho bài toán learning analytics tại một trường đại học đào tạo từ xa, trên bộ dữ liệu OULAD. Từ sáu nhóm người dùng, nhóm xác định sáu yêu cầu nghiệp vụ, từ cảnh báo sinh viên giảm tương tác cho giảng viên đến phân tích kết quả học tập và tỷ lệ rút học phần cho ban quản lý. Mỗi yêu cầu được gắn với một mục tiêu của nhà trường và một nhu cầu cụ thể về độ mới, độ chi tiết và độ sâu lịch sử của dữ liệu.
+
+Khảo sát trực tiếp trên bộ dữ liệu cho thấy nhiều vấn đề mà mô tả gốc không nêu hoặc chỉ nêu một phần: 2.195.960 dòng lặp trong dữ liệu tương tác (khoảng 20,6\% số dòng), 29.440 dòng tương tác sau ngày hủy đăng ký, nhãn \texttt{imd\_band} không nhất quán và các trường hợp kết quả cuối kỳ không khớp với ngày hủy đăng ký. Mỗi vấn đề được chuyển thành một quy tắc làm sạch ở tầng Silver và một kiểm tra tính đúng đắn có giá trị reconciliation cụ thể. Phân tích dữ liệu cũng cho thấy cột \texttt{date\_unregistration} gần như mã hóa trực tiếp nhãn Withdrawn, nên phải loại khỏi tập đặc trưng của mô hình dự báo.
+
+Giải pháp đề xuất gồm nhánh luồng (Kafka và Spark Structured Streaming, phục vụ qua Cassandra) cho cảnh báo theo ngày và nhánh theo lô (Spark trên Delta Lake với ba tầng Bronze, Silver, Gold và star schema) cho phân tích. Hai nhánh dùng chung một API và một bộ hàm làm sạch. Giải pháp được so sánh với hai phương án thay thế: Flink cho nhánh luồng và DuckDB trên một máy cho nhánh theo lô. Phương pháp đánh giá gồm mười kiểm tra tính đúng đắn, các phép đo hiệu năng theo định nghĩa chuẩn cho hệ xử lý luồng và theo nhiều quy mô dữ liệu, và các tác vụ kiểm thử có đáp án chuẩn cho từng yêu cầu nghiệp vụ.
+
+% TODO: bổ sung sau khi có kết quả đánh giá.
+[Kết quả kiểm tra tính đúng đắn.] [Kết quả so sánh hiệu năng giữa giải pháp đã chọn và các phương án thay thế.] [Kết quả kiểm thử các yêu cầu nghiệp vụ trên application.]
+
+\subsection{Hạn chế}
+
+\begin{itemize}
+    \item \textbf{Luồng sự kiện mô phỏng:} dữ liệu tương tác đã được gom theo ngày, nên luồng phát lại không có thứ tự sự kiện trong ngày. Replay producer cũng giả định mọi đợt học bắt đầu cùng lúc, trong khi thực tế đợt B và đợt J lệch nhau tám tháng.
+    \item \textbf{Thiếu dữ liệu phân công giảng viên:} cảnh báo được nhóm theo lớp thay vì theo giảng viên phụ trách.
+    \item \textbf{Thời điểm có điểm số:} feature snapshot giả định điểm được biết ngay khi sinh viên nộp bài, nên chất lượng dự báo có thể cao hơn khi vận hành thật.
+    \item \textbf{Phạm vi dữ liệu:} OULAD chỉ gồm bảy học phần trong hai năm 2013--2014 của một trường. Các thuộc tính như độ tuổi và chỉ số IMD đã bị gộp thành khoảng để ẩn danh, làm giảm độ chi tiết của phân tích công bằng.
+    \item \textbf{Môi trường đo:} mọi phép đo chạy trên một máy tính cá nhân, nên kết quả hiệu năng không phản ánh hành vi của hệ thống trên cụm nhiều máy.
+    \item \textbf{Đánh giá với người dùng:} người tham gia đóng vai giảng viên, sinh viên và cán bộ quản lý, không phải người dùng thật, và đề tài không đo được tác động của hệ thống lên kết quả học tập.
+\end{itemize}
+
+\subsection{Hướng phát triển}
+
+\begin{itemize}
+    \item Bổ sung dữ liệu phân công giảng viên để tạo danh sách cảnh báo theo từng giảng viên.
+    \item Tự động theo dõi các chỉ số chất lượng dữ liệu qua từng lần chạy và cảnh báo khi một chỉ số thay đổi bất thường, như cách Deequ phát hiện bất thường trên lịch sử chỉ số chất lượng~\cite{schelter2018deequ}.
+    \item Xử lý trường hợp học phần mới chưa có dữ liệu lịch sử để huấn luyện mô hình, theo hướng của Ouroboros: học từ những bài nộp đầu tiên của chính đợt học đang diễn ra~\cite{hlosta2017ouroboros}.
+    \item Đánh giá mức độ công bằng của mô hình dự báo giữa các nhóm sinh viên theo chỉ số IMD, khuyết tật và độ tuổi.
+    \item Chạy đường ống trên cụm nhiều máy với dữ liệu nhân bản lớn hơn để kiểm chứng khả năng mở rộng (\textit{scalability}) của giải pháp.
+\end{itemize}

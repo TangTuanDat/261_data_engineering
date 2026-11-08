@@ -1,2 +1,136 @@
-\section{Giới thiệu nguồn dữ liệu}
-% TODO
+\section{Nguồn dữ liệu và đặc điểm dữ liệu}
+\label{sec:data}
+
+Chương này mô tả nguồn dữ liệu mà hệ thống sử dụng để đáp ứng các yêu cầu nghiệp vụ ở chương trước. Nhóm trình bày nguồn gốc và quy mô của bộ dữ liệu, cấu trúc từng bảng, sau đó nêu các đặc điểm và vấn đề chất lượng dữ liệu đã đo được trực tiếp trên bộ dữ liệu. Mỗi vấn đề đi kèm cách xử lý tương ứng trong đường ống dữ liệu, làm cơ sở cho thiết kế ở Chương~\ref{sec:solution}.
+
+\subsection{Tổng quan bộ dữ liệu OULAD}
+\label{subsec:oulad-overview}
+
+\textit{Open University Learning Analytics Dataset} (OULAD) là bộ dữ liệu mở do Viện Knowledge Media Institute thuộc Đại học Mở Anh Quốc (The Open University, OU) công bố năm 2017~\cite{kuzilek2017oulad}. OU là trường đại học đào tạo từ xa; sinh viên học chủ yếu qua môi trường học tập trực tuyến (\textit{Virtual Learning Environment}, VLE). Bộ dữ liệu gồm thông tin nhân khẩu học, đăng ký học phần, kết quả đánh giá và lịch sử tương tác với VLE của sinh viên trong bảy học phần, mỗi học phần được mở nhiều đợt.
+
+Bộ dữ liệu được phát hành theo giấy phép CC BY 4.0 trên kho UCI Machine Learning Repository~\cite{uci_oulad}, cho phép sử dụng với điều kiện trích dẫn nguồn. Dữ liệu đã được ẩn danh hóa bằng công cụ ARX theo tiêu chí \textit{k-anonymity} với $k = 5$: độ tuổi và chỉ số thiếu thốn IMD được gộp thành khoảng, còn mọi mốc thời gian được đổi thành số ngày tính từ đầu đợt học~\cite{kuzilek2017oulad}. Học phần được mã hóa từ \texttt{AAA} đến \texttt{GGG}; ba học phần AAA, BBB, GGG thuộc khối khoa học xã hội, bốn học phần CCC, DDD, EEE, FFF thuộc khối STEM~\cite{kuzilek2017oulad}. Mỗi đợt mở học phần (\textit{presentation}) được mã hóa bằng năm và một chữ cái: \texttt{B} cho đợt bắt đầu vào tháng 2 và \texttt{J} cho đợt bắt đầu vào tháng 10. Bảng~\ref{tab:oulad_scale} tóm tắt quy mô bộ dữ liệu do nhóm đo trên bản sao cục bộ.
+
+\begin{table}[H]
+  \centering
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    \textbf{Đại lượng} & \textbf{Giá trị} \\ \midrule
+    Số học phần & 7 \\
+    Số đợt mở của các học phần & 22 \\
+    Các đợt học & 2013B, 2013J, 2014B, 2014J \\
+    Độ dài một đợt học & 234 -- 269 ngày \\
+    Số lượt đăng ký học phần & 32.593 \\
+    Số sinh viên phân biệt & 28.785 \\
+    Số bài đánh giá & 206 \\
+    Số lượt nộp bài đánh giá & 173.912 \\
+    Số học liệu trên VLE & 6.364 \\
+    Số dòng tương tác VLE & 10.655.280 \\
+    Tổng số lượt nhấp (\texttt{sum\_click}) & 39.605.099 \\
+    Kích thước tệp \texttt{studentVle.csv} & khoảng 433 MB \\
+    \bottomrule
+  \end{tabular}
+  \caption{Quy mô bộ dữ liệu OULAD}
+  \label{tab:oulad_scale}
+\end{table}
+
+\subsection{Mô tả các bảng dữ liệu}
+\label{subsec:oulad-tables}
+
+OULAD gồm bảy bảng dạng CSV liên kết với nhau qua khóa (Hình~\ref{fig:oulad-er}). Các bảng chia thành ba nhóm: thông tin học phần (\texttt{courses}, \texttt{assessments}, \texttt{vle}), thông tin sinh viên (\texttt{studentInfo}, \texttt{studentRegistration}) và dữ liệu tương tác (\texttt{studentAssessment}, \texttt{studentVle}). Bảng~\ref{tab:oulad_tables} nêu đơn vị dòng (\textit{grain}), khóa và các cột chính của từng bảng.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/oulad-er.png}
+    \caption{Lược đồ quan hệ của OULAD. Mũi tên đi từ bảng chứa khóa ngoại tới bảng được tham chiếu. Màu vàng: thông tin học phần; xanh dương: thông tin sinh viên; xanh lá: dữ liệu tương tác}
+    \label{fig:oulad-er}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X r@{}}
+    \toprule
+    \textbf{Bảng} & \textbf{Mỗi dòng là} & \textbf{Cột chính} & \textbf{Số dòng} \\ \midrule
+    \texttt{courses} & một đợt của một học phần & \texttt{module\_presentation\_length} (số ngày) & 22 \\
+    \texttt{assessments} & một bài đánh giá & \texttt{assessment\_type} (TMA, CMA, Exam), \texttt{date} (hạn nộp), \texttt{weight} (\%) & 206 \\
+    \texttt{vle} & một học liệu trên VLE & \texttt{activity\_type}, \texttt{week\_from}, \texttt{week\_to} (tuần dự kiến sử dụng) & 6.364 \\
+    \texttt{studentInfo} & một sinh viên trong một đợt học & giới tính, vùng, trình độ, \texttt{imd\_band}, \texttt{age\_band}, \texttt{num\_of\_prev\_attempts}, \texttt{studied\_credits}, \texttt{disability}, \texttt{final\_result} & 32.593 \\
+    \texttt{studentRegistration} & một lượt đăng ký & \texttt{date\_registration}, \texttt{date\_unregistration} & 32.593 \\
+    \texttt{studentAssessment} & một lần nộp bài & \texttt{date\_submitted}, \texttt{is\_banked}, \texttt{score} (0--100) & 173.912 \\
+    \texttt{studentVle} & lượt nhấp của một sinh viên vào một học liệu trong một ngày & \texttt{date}, \texttt{sum\_click} & 10.655.280 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Các bảng của OULAD}
+  \label{tab:oulad_tables}
+\end{table}
+
+Một số điểm cần lưu ý khi liên kết các bảng:
+
+\begin{itemize}
+    \item \textbf{Khóa của sinh viên là khóa ghép:} một sinh viên có thể học nhiều học phần hoặc học lại một học phần, nên một dòng sinh viên được xác định bởi bộ ba \texttt{(id\_student, code\_module, code\_presentation)}. Trong dữ liệu có 3.538 sinh viên đăng ký nhiều hơn một đợt học phần.
+    \item \textbf{Bảng \texttt{studentAssessment} không chứa mã học phần:} để biết bài nộp thuộc học phần và đợt nào, phải nối với \texttt{assessments} qua \texttt{id\_assessment}.
+    \item \textbf{Ba loại bài đánh giá:} bài do giảng viên chấm (\textit{Tutor Marked Assessment}, TMA, 106 bài), bài do máy chấm (\textit{Computer Marked Assessment}, CMA, 76 bài) và bài thi cuối kỳ (\textit{Exam}, 24 bài). Trong mỗi đợt học, tổng trọng số của các bài không phải bài thi bằng 100 hoặc bằng 0; bài thi được tính riêng với trọng số 100.
+    \item \textbf{Nhãn kết quả:} \texttt{final\_result} nhận một trong bốn giá trị Distinction, Pass, Fail, Withdrawn và là nhãn cho bài toán dự báo rủi ro (BR5).
+\end{itemize}
+
+\subsection{Đặc điểm dữ liệu cần lưu ý}
+\label{subsec:oulad-characteristics}
+
+\subsubsection{Đặc điểm theo mô hình 5V}
+
+\begin{itemize}
+    \item \textbf{Volume (Khối lượng):} tổng dung lượng khoảng 450 MB, trong đó \texttt{studentVle} chiếm hơn 99\% số dòng. Khối lượng này xử lý được trên một máy tính cá nhân, nhưng các phép nối và gom nhóm trên 10,6 triệu dòng đủ lớn để so sánh hiệu năng giữa cách xử lý phân tán và cách xử lý trên một máy (Chương~\ref{sec:evaluation}).
+    \item \textbf{Velocity (Tốc độ):} dữ liệu gốc là dữ liệu tĩnh, đã được gom theo ngày. Trong vận hành thực tế, lượt nhấp VLE phát sinh liên tục trong suốt đợt học. Để kiểm chứng yêu cầu cảnh báo gần thời gian thực (BR1, BR2), nhóm phát lại \texttt{studentVle} theo từng ngày mô phỏng thành một luồng sự kiện.
+    \item \textbf{Variety (Đa dạng):} dữ liệu đều có cấu trúc nhưng thuộc nhiều loại: thuộc tính nhân khẩu học dạng phân loại, sự kiện theo thời gian (lượt nhấp, lượt nộp bài) và siêu dữ liệu học phần. Các bảng có đơn vị dòng khác nhau nên phải chuẩn hóa về cùng trục thời gian và cùng khóa trước khi kết hợp.
+    \item \textbf{Veracity (Độ tin cậy):} dữ liệu có giá trị thiếu, nhãn không nhất quán và các dòng lặp; Mục~\ref{subsubsec:oulad-quality} liệt kê chi tiết.
+    \item \textbf{Value (Giá trị):} khi kết hợp hành vi học tập với kết quả học tập, dữ liệu cho phép phát hiện sớm sinh viên có nguy cơ, đánh giá học liệu và so sánh kết quả giữa các nhóm sinh viên (BR1--BR6).
+\end{itemize}
+
+\subsubsection{Kết quả khảo sát chất lượng dữ liệu}
+\label{subsubsec:oulad-quality}
+
+Nhóm viết một chương trình đọc tuần tự toàn bộ bảy tệp CSV để đếm giá trị thiếu, kiểm tra miền giá trị và tìm các dòng lặp. Bảng~\ref{tab:oulad_quality} tóm tắt kết quả.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X r@{}}
+    \toprule
+    \textbf{Bảng} & \textbf{Vấn đề} & \textbf{Số dòng} \\ \midrule
+    \texttt{studentInfo} & \texttt{imd\_band} thiếu (ký hiệu \texttt{?}) & 1.111 \\
+    \texttt{studentInfo} & nhãn \texttt{imd\_band} không nhất quán: \texttt{10-20} thiếu ký hiệu \texttt{\%} so với các khoảng khác & 3.516 \\
+    \texttt{studentRegistration} & \texttt{date\_registration} thiếu & 45 \\
+    \texttt{studentRegistration} & hủy đăng ký trước ngày bắt đầu đợt học (\texttt{date\_unregistration} $<$ 0) & 2.678 \\
+    \texttt{studentInfo} + \texttt{studentRegistration} & kết quả Withdrawn nhưng không có ngày hủy đăng ký & 93 \\
+    \texttt{studentInfo} + \texttt{studentRegistration} & kết quả Fail nhưng có ngày hủy đăng ký & 9 \\
+    \texttt{studentVle} + \texttt{studentRegistration} & tương tác sau ngày hủy đăng ký (thuộc 1.279 lượt đăng ký) & 29.440 \\
+    \texttt{assessments} & bài thi không có hạn nộp (\texttt{date} thiếu) & 11 \\
+    \texttt{studentAssessment} & \texttt{score} thiếu & 173 \\
+    \texttt{studentAssessment} & kết quả bảo lưu từ đợt trước (\texttt{is\_banked} = 1) & 1.909 \\
+    \texttt{studentAssessment} & nộp trước ngày bắt đầu đợt học (\texttt{date\_submitted} $<$ 0) & 2.057 \\
+    \texttt{vle} & không có tuần dự kiến (\texttt{week\_from}, \texttt{week\_to} thiếu) & 5.243 \\
+    \texttt{studentVle} & tương tác trước ngày bắt đầu đợt học (\texttt{date} $<$ 0) & 688.988 \\
+    \texttt{studentVle} & nhiều dòng cho cùng bộ (sinh viên, học liệu, ngày) & 2.195.960 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Kết quả khảo sát chất lượng dữ liệu OULAD}
+  \label{tab:oulad_quality}
+\end{table}
+
+Ngoài các vấn đề trên, nhãn \texttt{final\_result} mất cân bằng: Pass chiếm 37,9\% (12.361 lượt), Withdrawn 31,2\% (10.156), Fail 21,6\% (7.052) và Distinction 9,3\% (3.024). Số dòng tương tác cũng phân bố không đều giữa các học phần, từ khoảng 118 nghìn dòng (GGG-2014J) đến hơn 1,2 triệu dòng (FFF-2014J).
+
+\subsubsection{Hệ quả đối với kỹ thuật dữ liệu}
+
+Từ các đặc điểm trên, đường ống dữ liệu cần thực hiện các xử lý sau. Chương~\ref{sec:solution} trình bày vị trí của từng xử lý trong kiến trúc.
+
+\begin{itemize}
+    \item \textbf{Chuẩn hóa thời gian:} mọi cột ngày là số nguyên tính từ ngày bắt đầu đợt học (ngày 0) và có thể âm. Đường ống giữ nguyên ngày tương đối, bổ sung số tuần (\texttt{week = floor(date / 7)}) và đặt ngày đầu tiên của luồng phát lại ở giá trị âm nhỏ nhất (ngày $-25$).
+    \item \textbf{Giá trị thiếu:} chuyển ký hiệu \texttt{?} thành NULL ngay khi nạp dữ liệu. Ngày hủy đăng ký rỗng nghĩa là sinh viên không hủy, không phải dữ liệu lỗi.
+    \item \textbf{Hạn nộp bài thi bị thiếu:} theo trang mô tả bộ dữ liệu của OU~\cite{oulad_kmi}, bài thi không có ngày diễn ra vào cuối tuần cuối cùng của đợt học, nên đường ống gán hạn nộp bằng \texttt{module\_presentation\_length}.
+    \item \textbf{Kết quả bảo lưu:} các dòng \texttt{is\_banked = 1} được đánh dấu riêng và loại khỏi thống kê nộp bài đúng hạn (BR2), vì sinh viên không nộp bài đó trong đợt hiện tại.
+    \item \textbf{Dòng lặp trong \texttt{studentVle}:} 1.614.505 bộ (sinh viên, học liệu, ngày) có nhiều hơn một dòng, tạo ra 2.195.960 dòng thừa. Nhóm coi đây là nhiều phiên truy cập trong cùng một ngày và cộng dồn \texttt{sum\_click}, giảm bảng còn 8.459.320 dòng mà tổng số lượt nhấp không đổi. Tổng 39.605.099 lượt nhấp trở thành giá trị đối soát (\textit{reconciliation}) cho bước kiểm tra tính đúng đắn.
+    \item \textbf{Nhãn không nhất quán:} chuẩn hóa \texttt{10-20} thành \texttt{10-20\%}. Các trường hợp Withdrawn không có ngày hủy và Fail có ngày hủy được giữ nguyên nhưng ghi nhận như ngoại lệ trong báo cáo chất lượng dữ liệu.
+    \item \textbf{Tương tác sau khi hủy đăng ký:} 29.440 dòng tương tác có ngày lớn hơn ngày hủy đăng ký. Các dòng này được giữ ở tầng dữ liệu thô nhưng không tính vào mức tương tác của lớp, và sinh viên đã hủy đăng ký không được đưa vào danh sách cảnh báo (BR1).
+    \item \textbf{Mất cân bằng nhãn:} nhãn bốn lớp mất cân bằng, Distinction chỉ chiếm 9,3\%. BR5 gộp Fail và Withdrawn thành nhãn ``có nguy cơ'' (52,8\%) và Pass, Distinction thành ``không có nguy cơ'' (47,2\%), nên hai lớp gần cân bằng trên toàn bộ dữ liệu. Tỷ lệ này thay đổi theo học phần, nên đánh giá mô hình vẫn dùng AUC và độ phủ (\textit{recall}) trên nhóm có nguy cơ thay vì chỉ dùng accuracy.
+    \item \textbf{Hai loại đợt học B và J:} cấu trúc học phần giữa đợt tháng 2 và đợt tháng 10 có thể khác nhau, nên các bảng chuẩn so sánh (BR3) và đặc trưng lịch sử (BR5) được tính riêng theo học phần và loại đợt.
+\end{itemize}

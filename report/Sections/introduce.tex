@@ -1,2 +1,40 @@
 \section{Giới thiệu đề tài}
-% TODO
+\label{sec:intro}
+
+\subsection{Bối cảnh}
+
+Đào tạo từ xa giúp người đi làm và người ở xa trường đại học có thể theo học, nhưng tỷ lệ bỏ học của hình thức này thường cao hơn đào tạo trực tiếp. Đại học Mở Anh Quốc (The Open University, OU) là ví dụ điển hình: trong năm năm học tính đến 2015/16, trung bình 30\% sinh viên của trường bỏ học ngay trong năm đầu, cao hơn 20\% so với mức trung bình của các trường đại học tại Anh~\cite{ref2021ouanalyse}. Vì học phí và kinh phí của trường gắn với số sinh viên theo học, giảm tỷ lệ bỏ học cũng là một yêu cầu tài chính~\cite{ref2021ouanalyse}.
+
+Phân tích học tập (\textit{learning analytics}) được định nghĩa là việc đo lường, thu thập, phân tích và báo cáo dữ liệu về người học và bối cảnh học tập, nhằm hiểu và tối ưu hóa việc học cùng môi trường diễn ra việc học~\cite{ferguson2012learning}. Các trường hợp sử dụng phổ biến trong trường đại học gồm cảnh báo sớm sinh viên có nguy cơ, bảng điều khiển (\textit{dashboard}) cho sinh viên và giảng viên, đánh giá thiết kế học phần và báo cáo về tỷ lệ duy trì người học.
+
+OU là một trong những trường đưa learning analytics vào vận hành sớm nhất. Hệ thống OU Analyse kết hợp dữ liệu nhân khẩu học, lượt tương tác hằng tuần trên môi trường học tập trực tuyến (VLE) và điểm các bài kiểm tra do giảng viên chấm để dự báo khả năng sinh viên không đạt bài đánh giá tiếp theo; dự báo được cập nhật mỗi tuần và cung cấp cho giảng viên hướng dẫn cùng nhóm hỗ trợ sinh viên~\cite{kuzilek2015ouanalyse,ouanalyse}. Từ tháng 11/2020, toàn bộ 3.581 giảng viên hướng dẫn các học phần đại học của OU được hướng dẫn sử dụng hệ thống này, với 118.963 sinh viên được theo dõi~\cite{ref2021ouanalyse}. Nghiên cứu trên 559 giảng viên và hơn 14 nghìn sinh viên cho thấy mức độ giảng viên sử dụng OU Analyse gắn với kết quả học tập tốt hơn của sinh viên~\cite{herodotou2019empowering}. Theo báo cáo tác động của trường, giảng viên dùng hệ thống ít nhất 41\% thời gian có tỷ lệ duy trì sinh viên trung bình 56\%, so với 48\% ở nhóm ít hoặc không dùng~\cite{ref2021ouanalyse}. Các kết quả này là tương quan: giảng viên tự chọn mức độ sử dụng hệ thống, nên chúng không chứng minh hệ thống là nguyên nhân của kết quả tốt hơn.
+
+Một hệ thống như OU Analyse chỉ chạy được khi có đường ống dữ liệu phía sau. Dữ liệu đến từ nhiều hệ thống khác nhau: nhật ký truy cập VLE, hệ thống chấm bài và hồ sơ sinh viên. Mỗi nguồn có đơn vị dòng và tần suất cập nhật riêng. Nhật ký truy cập lớn hơn các nguồn khác nhiều bậc và tăng liên tục trong suốt đợt học. Trước khi có thể phân tích hay huấn luyện mô hình, dữ liệu phải được thu thập, làm sạch, chuẩn hóa thời gian, kết nối qua các khóa và tổ chức lại theo nhu cầu của từng nhóm người dùng. Lỗi ở khâu này lan sang mọi kết quả phía sau: đặc trưng của mô hình có thể vô tình chứa thông tin từ tương lai, hoặc danh sách cảnh báo có thể lẫn sinh viên đã rút học phần.
+
+Bộ dữ liệu mở OULAD do chính nhóm nghiên cứu của OU Analyse công bố~\cite{kuzilek2017oulad} cho phép tái hiện bài toán này trên dữ liệu thật: hơn 32 nghìn lượt đăng ký học phần và khoảng 10,6 triệu dòng tương tác VLE trong bảy học phần.
+
+\subsection{Mục tiêu đề tài}
+
+Đề tài xây dựng một giải pháp kỹ thuật dữ liệu trên bộ dữ liệu OULAD và một ứng dụng (\textit{application}) khai thác dữ liệu đó cho lĩnh vực giáo dục. Cụ thể, nhóm đặt ra các mục tiêu sau:
+
+\begin{itemize}
+    \item Xác định các nhóm người dùng trong một trường đại học đào tạo từ xa và sáu yêu cầu nghiệp vụ dựa trên dữ liệu, gắn với các mục tiêu như giảm tỷ lệ rút học phần, tăng tỷ lệ nộp bài và phân bổ nguồn lực hỗ trợ.
+    \item Phân tích đặc điểm và chất lượng của bộ dữ liệu, từ đó xác định các xử lý mà đường ống dữ liệu phải thực hiện.
+    \item Thiết kế và hiện thực đường ống dữ liệu gồm nhánh xử lý luồng cho các cảnh báo gần thời gian thực và nhánh xử lý theo lô cho phân tích, cùng với ít nhất một giải pháp thay thế để so sánh.
+    \item Xây dựng application minh họa từng yêu cầu nghiệp vụ cho đúng nhóm người dùng của nó.
+    \item Đánh giá giải pháp theo ba tiêu chí: tính đúng đắn của dữ liệu sau xử lý, hiệu năng của đường ống và hiệu quả khai thác dữ liệu qua application.
+\end{itemize}
+
+\subsection{Phạm vi}
+
+\begin{itemize}
+    \item \textbf{Dữ liệu:} chỉ sử dụng OULAD, gồm bảy học phần của OU trong các đợt học năm 2013 và 2014. Dữ liệu đã được ẩn danh hóa; nhóm không tìm cách định danh lại sinh viên và chỉ dùng dữ liệu cho mục đích học thuật.
+    \item \textbf{Tính thời gian thực:} OULAD là dữ liệu tĩnh đã gom theo ngày. Luồng sự kiện được tạo bằng cách phát lại dữ liệu tương tác theo từng ngày mô phỏng; ``gần thời gian thực'' trong báo cáo được hiểu theo ngày mô phỏng này.
+    \item \textbf{Hạ tầng:} hệ thống chạy trên máy tính cá nhân bằng container, không triển khai trên cụm máy chủ thật. Các phép đo hiệu năng phản ánh môi trường này.
+    \item \textbf{Mô hình dự báo:} mô hình rủi ro ở BR5 dùng để minh họa giá trị của bộ đặc trưng, nên nhóm chọn mô hình đơn giản và không tập trung tối ưu độ chính xác (\textit{accuracy}).
+    \item \textbf{Tác động thực tế:} đề tài không đo được tác động của hệ thống lên kết quả học tập thật, vì không có can thiệp nào được thực hiện trên sinh viên.
+\end{itemize}
+
+\subsection{Cấu trúc báo cáo}
+
+Phần còn lại của báo cáo gồm sáu chương. Chương~\ref{sec:requirements} trình bày các bên liên quan, yêu cầu nghiệp vụ và nhu cầu sử dụng dữ liệu. Chương~\ref{sec:data} mô tả bộ dữ liệu OULAD và các đặc điểm cần xử lý. Chương~\ref{sec:solution} trình bày giải pháp kỹ thuật dữ liệu và các giải pháp thay thế. Chương~\ref{sec:tech} giới thiệu các công nghệ quản lý và xử lý dữ liệu cùng cách vận dụng chúng trong hệ thống. Chương~\ref{sec:evaluation} trình bày application và phương pháp đánh giá. Chương~\ref{sec:conclusion} tổng kết kết quả, hạn chế và hướng phát triển.

@@ -30,13 +30,16 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 - Diagrams (architecture, pipeline, data flow, ER, sequence): Excalidraw only. No TikZ, Mermaid, draw.io, or plotting libraries for diagrams. Ask before choosing a tool for data charts.
 - Never launch a PDF viewer. The user runs zathura on `report/build/main.pdf`.
 - No identifying information of previous authors anywhere.
+- Never delete recursively without the user's approval in the current session (`rm -r`, `rm -rf`, `find -delete`, `git clean`, scripted equivalents). Deleting single named files is fine.
+- Never commit, push, or change git history without approval (`commit`, `push`, `reset`, `rebase`, `amend`, `filter-branch`, force anything). When uncommitted changes exceed ~300 lines (`git diff --stat`), suggest a commit; do not make it.
+- No AI attribution anywhere: no `Co-Authored-By` trailers, "Generated with" lines, or similar in commit messages, PR descriptions, or files.
 
 ## Report build
 - Config: `report/.latexmkrc` (pdflatex). Output and aux: `report/build/` (latexmk creates `build/Sections/` for `\include`).
 - Build once per task, after all edits: `cd report && latexmk`. Never build per edit. Never clean unless the build is corrupted.
 - If `pgrep -f '[l]atexmk.*-pvc'` finds the user's watcher, do not build; wait a few seconds, then read the log. (Bracket keeps pgrep from matching its own shell.)
 - Errors: `grep -nE ':[0-9]+: |^!' report/build/main.log` must be empty before finishing.
-- Pending placeholders: `[Tên đề tài]`, `[Họ và tên]`, `[MSSV]` (3 rows), `[Ngày tháng năm]` in `report/Sections/1-Title.tex`; `% TODO` in every section file.
+- Pending placeholders: `[Tên đề tài]`, `[Họ và tên]`, `[MSSV]` (3 rows), `[Ngày tháng năm]` in `report/Sections/1-Title.tex`; `result.tex`: subsection Ứng dụng (`% TODO`), `[kết quả]`/`[ngưỡng]` in evaluation tables, final `% TODO` for task/SUS/EFLA results; `future.tex`: `[Kết quả ...]` sentences in Kết luận. Fill from measured results only.
 
 ## Diagrams
 - Source: `report/diagrams/<name>.excalidraw` (valid Excalidraw JSON; keep editable, never delete).
@@ -45,6 +48,12 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 
 ## Dataset
 - `dataset/`: inspect structure with listings, headers, and samples (`head`, schema, row counts). Do not load large files whole into context.
+
+## Data engineering stack (decided 2026-11-08)
+- Ingestion: Kafka (replays `studentVle` by simulated day). Processing: Spark 3.5.x batch + Structured Streaming (pinned to 3.5 for the Cassandra connector).
+- Storage: Delta Lake 3.3.x medallion layers (Bronze/Silver/Gold) on local Spark, Hive Metastore as table catalog (pin a version Spark 3.5's Hive client supports; unverified), SQL via Spark Thrift Server; Cassandra for low-latency serving (BR1 alerts, per-student lookups).
+- Alternatives benchmarked in the report: single-node DuckDB (batch), Flink (streaming).
+- Research: `reports/OULAD data engineering research.md`, notes in `research_notes/`. Dataset numbers: `python3 -I scripts/profile_oulad.py dataset`.
 
 ## Application
 Stack undecided. Do not scaffold or pick frameworks until the user decides. Update this section then.
