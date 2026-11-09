@@ -24,6 +24,7 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 - Bonus: more alternative solutions with strong evaluation, more user groups and interesting requirements, research-backed discussion.
 
 ## Hard rules
+- Never access anything outside this workspace (`261-data-engineering/`) without asking the user first: no reading, listing, searching, writing, or deleting there. This applies to all tools, including Bash. Docker commands for this project's own containers, images, and volumes count as inside the workspace.
 - NEVER read, list, search, or reference `report/archived/` unless the user explicitly asks in the current session. Applies to all tools, including Bash.
 - Report prose in Vietnamese. Do not change preamble, class, or layout unless asked.
 - Before editing report files, follow `.claude/rules/latex-report.md`.
@@ -32,6 +33,7 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 - No identifying information of previous authors anywhere.
 - Never delete recursively without the user's approval in the current session (`rm -r`, `rm -rf`, `find -delete`, `git clean`, scripted equivalents). Deleting single named files is fine.
 - Never commit, push, or change git history without approval (`commit`, `push`, `reset`, `rebase`, `amend`, `filter-branch`, force anything). When uncommitted changes exceed ~300 lines (`git diff --stat`), suggest a commit; do not make it.
+- `main` is protected by the GitHub ruleset "No changing history" (PR with 1 approval, no deletion, no force-push; only the repo owner bypasses). Claude acts with the owner's credentials, so it would bypass too: never push to `main` directly. Work on a branch and open a PR unless the user explicitly says to push to `main`.
 - No AI attribution anywhere: no `Co-Authored-By` trailers, "Generated with" lines, or similar in commit messages, PR descriptions, or files.
 
 ## Report build
@@ -55,5 +57,10 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 - Alternatives benchmarked in the report: single-node DuckDB (batch), Flink (streaming).
 - Research: `reports/OULAD data engineering research.md`, notes in `research_notes/`. Dataset numbers: `python3 -I scripts/profile_oulad.py dataset`.
 
-## Application
-Stack undecided. Do not scaffold or pick frameworks until the user decides. Update this section then.
+## Application (decided 2026-11-09)
+- Frontend `src/frontend/`: React 19 + Vite 7 + TypeScript; Docker image is nginx serving `dist/` and proxying `/api` to `api:8000`.
+- Backend `src/backend/`: Python package `oulad/` (`batch/` medallion jobs, `streaming/` Kafka replay + Structured Streaming, `api/` FastAPI). One directory per tool, each with its Dockerfile and config: `spark/`, `kafka/`, `cassandra/`, `hive-metastore/`, `postgres/` (metastore DB), `api/`.
+- Root `docker-compose.yml` builds everything. Versions: Spark 3.5.9, Delta 3.3.3, Spark Cassandra Connector 3.5.1, Kafka 3.9.2 (KRaft), Cassandra 5.0.9, Hive Metastore 3.1.3 on Postgres 16 (verified with Spark's built-in Hive 2.3.9 client).
+- User chose stability over newest versions (2026-11-09); do not upgrade unless asked. Tested and rejected: Spark 4.1.4 (no Cassandra connector build for Spark 4; 3.5.1's SQL extension fails every query with NoSuchMethodError) and Hive Metastore 4.x (removed the `get_table` Thrift call that Spark's built-in Hive client needs).
+- Run: `docker compose up -d --build`; jobs: `docker compose run --rm spark-batch [python3 -m oulad.batch.<job>]`; streaming: `docker compose --profile streaming up -d`.
+- Fedora host with SELinux: bind mounts and the shared `lakehouse` volume need `:z`. The metastore uses umask 000 so Spark (uid 185) can write into directories it creates (uid 1000).

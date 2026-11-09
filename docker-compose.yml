@@ -1,0 +1,174 @@
+# OULAD data engineering stack. Each service builds from its own directory under src/.
+#
+#   docker compose up -d --build                       # core stack + app
+#   docker compose run --rm spark-batch                # Bronze ingest (default command)
+#   docker compose run --rm spark-batch python3 -m oulad.batch.silver
+#   docker compose --profile streaming up -d           # Kafka replay + streaming job
+#
+# Host ports: frontend 8080, API 8000, Spark Thrift 10000, Spark UI 4040,
+# Cassandra 9042, Kafka (host listener) 9094.
+
+name: oulad
+
+x-spark: &spark
+  build:
+    context: ./src/backend
+    dockerfile: spark/Dockerfile
+  image: oulad/spark:dev
+  environment:
+    OULAD_RAW_DIR: /data/raw
+    OULAD_LAKEHOUSE_DIR: /data/lakehouse
+    KAFKA_BOOTSTRAP: kafka:9092
+    CASSANDRA_HOST: cassandra
+  volumes:
+    - lakehouse:/data/lakehouse:z
+    - ./dataset:/data/raw:ro,z
+    # Mounted over the copy in the image so job edits need no rebuild.
+    - ./src/backend/oulad:/opt/backend/oulad:ro,z
+  depends_on:
+    hive-metastore:
+      condition: service_healthy
+
+services:
+  # --- Catalog -------------------------------------------------------------
+  metastore-db:
+    build: ./src/backend/postgres
+    image: oulad/metastore-db:dev
+    environment:
+      POSTGRES_PASSWORD: ${METASTORE_DB_PASSWORD:-hive}
+    volumes:
+      - metastore-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hive -d metastore"]
+      interval: 5s
+      retries: 20
+
+  hive-metastore:
+    build: ./src/backend/hive-metastore
+    image: oulad/hive-metastore:dev
+    environment:
+      METASTORE_DB_PASSWORD: ${METASTORE_DB_PASSWORD:-hive}
+    volumes:
+      - lakehouse:/data/lakehouse:z
+    depends_on:
+      metastore-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/9083"]
+      interval: 5s
+      start_period: 60s
+      retries: 30
+
+  # --- Ingestion -----------------------------------------------------------
+  kafka:
+    build: ./src/backend/kafka
+    image: oulad/kafka:dev
+    ports:
+      - "9094:9094"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      start_period: 30s
+      retries: 20
+
+  kafka-init:
+    image: oulad/kafka:dev
+    command: ["/opt/oulad/create-topics.sh"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+
+  # --- Serving store -------------------------------------------------------
+  cassandra:
+    build: ./src/backend/cassandra
+    image: oulad/cassandra:dev
+    ports:
+      - "9042:9042"
+    volumes:
+      - cassandra-data:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "DESCRIBE KEYSPACES"]
+      interval: 10s
+      start_period: 60s
+      retries: 30
+
+  cassandra-init:
+    image: oulad/cassandra:dev
+    entrypoint: ["/opt/oulad/init-schema.sh"]
+    depends_on:
+      cassandra:
+        condition: service_healthy
+    restart: "no"
+
+  # --- Processing (Spark) --------------------------------------------------
+  spark-thrift:
+    <<: *spark
+    command: ["/opt/spark/sbin/start-thriftserver.sh", "--name", "oulad-thrift"]
+    ports:
+      - "10000:10000"
+      - "4040:4040"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/localhost/10000"]
+      interval: 10s
+      start_period: 60s
+      retries: 30
+
+  spark-batch:
+    <<: *spark
+    profiles: ["jobs"]
+    command: ["python3", "-m", "oulad.batch.bronze"]
+
+  spark-streaming:
+    <<: *spark
+    profiles: ["streaming"]
+    command: ["python3", "-m", "oulad.streaming.alerts"]
+    depends_on:
+      hive-metastore:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      cassandra-init:
+        condition: service_completed_successfully
+
+  replay-producer:
+    <<: *spark
+    profiles: ["streaming"]
+    command: ["python3", "-m", "oulad.streaming.replay_producer"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
+  # --- Application ---------------------------------------------------------
+  api:
+    build:
+      context: ./src/backend
+      dockerfile: api/Dockerfile
+    image: oulad/api:dev
+    environment:
+      CASSANDRA_HOST: cassandra
+      SPARK_THRIFT_HOST: spark-thrift
+      SPARK_THRIFT_PORT: "10000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      cassandra-init:
+        condition: service_completed_successfully
+      spark-thrift:
+        condition: service_healthy
+
+  frontend:
+    build: ./src/frontend
+    image: oulad/frontend:dev
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+
+volumes:
+  lakehouse:
+  metastore-db:
+  kafka-data:
+  cassandra-data:
