@@ -2,8 +2,10 @@
 #
 #   docker compose up -d --build                       # core stack + app
 #   docker compose run --rm spark-batch                # Bronze ingest (default command)
-#   docker compose run --rm spark-batch python3 -m oulad.batch.silver
+#   docker compose run --rm spark-batch python3 -m oulad.batch.<silver|gold|model|publish>
 #   docker compose --profile streaming up -d           # Kafka replay + streaming job
+#
+# Full walkthrough: README.md.
 #
 # Host ports: frontend 8080, API 8000, Spark Thrift 10000, Spark UI 4040,
 # Cassandra 9042, Kafka (host listener) 9094.

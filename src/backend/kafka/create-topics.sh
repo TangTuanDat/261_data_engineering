@@ -12,4 +12,8 @@ for topic in oulad.vle.clicks oulad.assessment.submissions; do
     --partitions "$PARTITIONS" --replication-factor 1
 done
 
+# The simulated-day clock must stay in order, so it has one partition.
+/opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" \
+  --create --if-not-exists --topic oulad.sim.clock --partitions 1 --replication-factor 1
+
 /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$BOOTSTRAP" --list

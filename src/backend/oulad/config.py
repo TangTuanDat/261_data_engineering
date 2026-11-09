@@ -16,6 +16,8 @@ class Settings:
     kafka_bootstrap: str = field(default_factory=lambda: _env("KAFKA_BOOTSTRAP", "kafka:9092"))
     topic_vle_clicks: str = "oulad.vle.clicks"
     topic_submissions: str = "oulad.assessment.submissions"
+    # One message per simulated day, sent after that day's events are flushed.
+    topic_clock: str = "oulad.sim.clock"
 
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
     cassandra_keyspace: str = field(default_factory=lambda: _env("CASSANDRA_KEYSPACE", "oulad"))
@@ -33,6 +35,14 @@ class Settings:
     # Seconds of wall-clock time per simulated day during Kafka replay.
     replay_seconds_per_day: float = field(
         default_factory=lambda: float(_env("REPLAY_SECONDS_PER_DAY", "5"))
+    )
+    # Event time of simulated day d is sim_epoch + d days. Only a conversion origin:
+    # OULAD dates are relative to each presentation's start.
+    sim_epoch: str = "2026-01-01"
+    # Streaming: late events beyond this are dropped; bounded micro-batch size.
+    watermark: str = "2 days"
+    max_offsets_per_trigger: int = field(
+        default_factory=lambda: int(_env("MAX_OFFSETS_PER_TRIGGER", "200000"))
     )
 
     def layer_path(self, layer: str, table: str = "") -> str:

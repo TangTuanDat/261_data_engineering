@@ -1,1 +1,6 @@
 confluent-kafka==2.16.1
+# pyspark.ml needs numpy; pyspark.ml.functions imports pandas.
+numpy==1.26.4
+pandas==2.2.3
+# The streaming job deletes superseded BR2 rows, which the Spark connector cannot do.
+cassandra-driver==3.30.1
