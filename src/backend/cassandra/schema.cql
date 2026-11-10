@@ -55,3 +55,10 @@ CREATE TABLE IF NOT EXISTS oulad.risk_by_module (
   snapshot_day        int,
   PRIMARY KEY ((code_module, code_presentation, week), id_student)
 );
+
+-- Last simulated day the streaming job has closed (shown in the application header).
+CREATE TABLE IF NOT EXISTS oulad.sim_clock (
+  name                text PRIMARY KEY,
+  sim_day             int,
+  updated_at          timestamp
+);
