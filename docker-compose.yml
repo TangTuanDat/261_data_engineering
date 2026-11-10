@@ -12,16 +12,22 @@
 
 name: oulad
 
+x-spark-env: &spark-env
+  OULAD_RAW_DIR: /data/raw
+  OULAD_LAKEHOUSE_DIR: /data/lakehouse
+  KAFKA_BOOTSTRAP: kafka:9092
+  CASSANDRA_HOST: cassandra
+  # Empty: local mode. spark://spark-master:7077 runs executors on the "cluster" profile.
+  SPARK_MASTER_URL: ${SPARK_MASTER_URL:-}
+  # Dev only: 1 cancels hung Spark jobs (oulad.spark). Off for the demo.
+  SPARK_STALL_WATCHDOG: ${SPARK_STALL_WATCHDOG:-0}
+
 x-spark: &spark
   build:
     context: ./src/backend
     dockerfile: spark/Dockerfile
   image: oulad/spark:dev
-  environment:
-    OULAD_RAW_DIR: /data/raw
-    OULAD_LAKEHOUSE_DIR: /data/lakehouse
-    KAFKA_BOOTSTRAP: kafka:9092
-    CASSANDRA_HOST: cassandra
+  environment: *spark-env
   volumes:
     - lakehouse:/data/lakehouse:z
     - ./dataset:/data/raw:ro,z
@@ -127,6 +133,8 @@ services:
     <<: *spark
     profiles: ["streaming"]
     command: ["python3", "-m", "oulad.streaming.alerts"]
+    # After a crash (or a watchdog cancel in dev runs), resume from the checkpoint.
+    restart: on-failure
     depends_on:
       hive-metastore:
         condition: service_healthy
@@ -142,6 +150,26 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
+
+  # Optional standalone cluster (profile "cluster"). Jobs use it when started with
+  # SPARK_MASTER_URL=spark://spark-master:7077; add workers with --scale spark-worker=N.
+  spark-master:
+    <<: *spark
+    profiles: ["cluster"]
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    ports:
+      - "8081:8080"   # master UI
+
+  spark-worker:
+    <<: *spark
+    profiles: ["cluster"]
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
+    environment:
+      <<: *spark-env
+      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-8}
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-3g}
+    depends_on:
+      - spark-master
 
   # --- Application ---------------------------------------------------------
   api:

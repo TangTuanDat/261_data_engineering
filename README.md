@@ -12,7 +12,7 @@ docker compose run --rm spark-batch python3 -m oulad.batch.silver     # 3. Silve
 docker compose run --rm spark-batch python3 -m oulad.batch.gold       # 4. Gold     (~2 min)
 docker compose run --rm spark-batch python3 -m oulad.batch.model      # 5. BR5 model (~2.5 min)
 docker compose run --rm spark-batch python3 -m oulad.batch.publish    # 6. → Cassandra (~30 s)
-docker compose --profile streaming up -d                              # 7. live replay (BR1, BR2)
+docker compose --profile streaming up -d                              # 7. live replay, days −25…60 (BR1, BR2)
 ```
 
 Open **http://localhost:8080**. Done.
@@ -63,10 +63,12 @@ docker compose --profile streaming up -d
 ```
 
 This starts two containers:
-- `replay-producer`: sends clicks and submissions to Kafka one simulated day at a time (5 s per day by default).
+- `replay-producer`: sends clicks and submissions to Kafka one simulated day at a time, days −25 to 60, 5 s per day (~7 min).
 - `spark-streaming`: computes BR1 alerts and BR2 statuses into Cassandra.
 
-✅ **Check:** the header of the web app shows **Simulated day** counting up.
+Days −25…60 are enough for the demo: alerts are computed from day 0, so both kinds (inactive 14 days, low activity) show by day 40, and 19 of 22 classes pass at least one assessment deadline (FFF 2014J: days 24 and 52). The data goes to day 269. Set `REPLAY_TO_DAY` on `replay-producer` for more.
+
+✅ **Check:** the header of the web app shows **Simulated day** counting up, and stops at 60.
 
 ### 4. Use the app
 
@@ -104,13 +106,27 @@ Try in beeline: `SHOW TABLES IN gold;` then `SELECT * FROM gold.model_metrics;`
 ## Common tasks
 
 <details>
-<summary><b>Replay faster or only some days</b></summary>
+<summary><b>Demo: pause at day 40, then go on to day 60</b></summary>
+
+Start from a reset (below), then run only the stream:
+```bash
+docker compose --profile streaming up -d spark-streaming
+docker compose run --rm replay-producer python3 -m oulad.streaming.replay_producer --to-day 40
+```
+The header stops at **day 40**: show BR1 and BR2. Then continue:
+```bash
+docker compose run --rm replay-producer python3 -m oulad.streaming.replay_producer --from-day 41 --to-day 60
+```
+Each day is sent once, so the stream sees the same events as one run to day 60.
+</details>
+
+<details>
+<summary><b>Replay faster</b></summary>
 
 ```bash
-docker compose --profile streaming stop replay-producer
-docker compose run --rm replay-producer python3 -m oulad.streaming.replay_producer \
-  --from-day -25 --to-day 60 --seconds-per-day 1
+docker compose run --rm replay-producer python3 -m oulad.streaming.replay_producer --seconds-per-day 2
 ```
+Below ~3 s per day the stream falls behind the producer. It catches up after the replay ends, and the results do not change.
 `--rate 20000` sends at a fixed 20k events/s instead (for throughput benchmarks).
 </details>
 
@@ -118,7 +134,7 @@ docker compose run --rm replay-producer python3 -m oulad.streaming.replay_produc
 <summary><b>Start the replay over from day −25</b></summary>
 
 ```bash
-docker compose --profile streaming stop
+docker compose stop spark-streaming replay-producer
 docker compose run --rm spark-batch python3 -m oulad.streaming.reset
 docker compose --profile streaming up -d
 ```
@@ -130,7 +146,7 @@ This recreates the Kafka topics, deletes the stream checkpoint and `silver.strea
 
 After the replay has passed the days you name:
 ```bash
-docker compose run --rm spark-batch python3 -m oulad.checks C9 --days 0,30,60
+docker compose run --rm spark-batch python3 -m oulad.checks C9 --days 0,40,60
 ```
 </details>
 
@@ -140,7 +156,7 @@ docker compose run --rm spark-batch python3 -m oulad.checks C9 --days 0,30,60
 Set these on `spark-streaming` in `docker-compose.yml`, then run the reset above:
 - `ALERT_INACTIVE_DAYS` (default `14`): N days without activity
 - `ALERT_LOW_ACTIVITY_RATIO` (default `0.25`): clicks in 7 days below this × class median
-- `REPLAY_SECONDS_PER_DAY` (default `5`), on `replay-producer`
+- `REPLAY_SECONDS_PER_DAY` (default `5`) and `REPLAY_TO_DAY` (default `60`), on `replay-producer`
 </details>
 
 <details>

@@ -22,6 +22,17 @@ class Settings:
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
     cassandra_keyspace: str = field(default_factory=lambda: _env("CASSANDRA_KEYSPACE", "oulad"))
 
+    # Empty: local mode (spark.master in spark-defaults.conf). spark://spark-master:7077
+    # runs the executors in the spark-worker containers (compose profile "cluster").
+    spark_master: str = field(default_factory=lambda: _env("SPARK_MASTER_URL", ""))
+    spark_executor_memory: str = field(default_factory=lambda: _env("SPARK_EXECUTOR_MEMORY", "2g"))
+    # Stall watchdog (oulad.spark), for development runs only: off unless
+    # SPARK_STALL_WATCHDOG=1. It cancels all jobs when a stage has tasks left but none
+    # running for stall_idle_seconds, or when no task finishes for stall_seconds.
+    stall_watchdog: bool = field(default_factory=lambda: _env("SPARK_STALL_WATCHDOG", "0") == "1")
+    stall_idle_seconds: int = field(default_factory=lambda: int(_env("SPARK_STALL_IDLE_SECONDS", "60")))
+    stall_seconds: int = field(default_factory=lambda: int(_env("SPARK_STALL_SECONDS", "600")))
+
     thrift_host: str = field(default_factory=lambda: _env("SPARK_THRIFT_HOST", "spark-thrift"))
     thrift_port: int = field(default_factory=lambda: int(_env("SPARK_THRIFT_PORT", "10000")))
 
@@ -36,14 +47,18 @@ class Settings:
     replay_seconds_per_day: float = field(
         default_factory=lambda: float(_env("REPLAY_SECONDS_PER_DAY", "5"))
     )
+    # Last simulated day of the default replay. Days -25..60 cover BR1 (alerts from day 0)
+    # and BR2 (40 deadlines in 19 of 22 presentations) for the demo; the data goes
+    # to day 269.
+    replay_to_day: int = field(default_factory=lambda: int(_env("REPLAY_TO_DAY", "60")))
     # Event time of simulated day d is sim_epoch + d days. Only a conversion origin:
     # OULAD dates are relative to each presentation's start.
     sim_epoch: str = "2026-01-01"
-    # Streaming: late events beyond this are dropped; bounded micro-batch size.
+    # Streaming: events more than this behind the latest event time are dropped as late.
+    # Micro-batches are not size-capped: a cap makes Spark read each topic in proportion
+    # to its backlog, the topics drift apart in event time, and the watermark then drops
+    # on-time events of the slower topic.
     watermark: str = "2 days"
-    max_offsets_per_trigger: int = field(
-        default_factory=lambda: int(_env("MAX_OFFSETS_PER_TRIGGER", "200000"))
-    )
 
     def layer_path(self, layer: str, table: str = "") -> str:
         base = f"{self.lakehouse_dir}/{layer}"

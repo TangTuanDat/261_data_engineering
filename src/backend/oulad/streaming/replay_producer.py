@@ -11,6 +11,9 @@ applies the same cleaning as Silver. Each event carries:
 After each simulated day the producer flushes, sends one clock event for that day
 to settings.topic_clock, and sleeps settings.replay_seconds_per_day.
 
+The default window is day -25 to settings.replay_to_day (60). A window can continue
+an earlier one (--from-day 41 after --to-day 40): each day is sent exactly once.
+
 Run: python3 -m oulad.streaming.replay_producer [--from-day D] [--to-day D]
      [--seconds-per-day S] [--rate EVENTS_PER_SECOND]
 """
@@ -81,7 +84,7 @@ class Sender:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from-day", type=int, default=FIRST_DAY)
-    parser.add_argument("--to-day", type=int, default=LAST_DAY)
+    parser.add_argument("--to-day", type=int, default=min(settings.replay_to_day, LAST_DAY))
     parser.add_argument("--seconds-per-day", type=float, default=settings.replay_seconds_per_day)
     parser.add_argument("--rate", type=float, help="events per second; disables the per-day sleep")
     args = parser.parse_args()
@@ -104,12 +107,13 @@ def main() -> None:
         )
         .withColumn("day", F.col("date_submitted").cast("int"))
     )
-    # Submissions are small (~174k rows): group them by day in memory. Days outside the
-    # replay window are sent on its first or last day so none are lost.
+    # Submissions are small (~174k rows): group them by day in memory. Submissions dated
+    # before day -25 are sent on day -25; those after --to-day have not happened yet.
     subs_by_day: dict[int, list[dict]] = defaultdict(list)
     for row in submissions.toLocalIterator():
-        d = min(max(row["day"] if row["day"] is not None else args.from_day, args.from_day), args.to_day)
-        subs_by_day[d].append(row.asDict())
+        d = max(row["day"] if row["day"] is not None else FIRST_DAY, FIRST_DAY)
+        if args.from_day <= d <= args.to_day:
+            subs_by_day[d].append(row.asDict())
 
     sender = Sender(args.rate)
     pacing = 0.0 if args.rate else args.seconds_per_day

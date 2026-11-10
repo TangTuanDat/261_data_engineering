@@ -21,7 +21,11 @@ state (check C9).
 Run: python3 -m oulad.streaming.alerts
 """
 
+import time
+from contextlib import contextmanager
+
 from cassandra.cluster import Cluster
+from cassandra.concurrent import execute_concurrent_with_args
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -79,7 +83,15 @@ class BatchWriter:
             "INSERT INTO sim_clock (name, sim_day, updated_at) VALUES ('stream', ?, toTimestamp(now()))"
         )
 
+    @contextmanager
+    def _timed(self, step: str):
+        start = time.monotonic()
+        yield
+        self.timings[step] = self.timings.get(step, 0.0) + time.monotonic() - start
+
     def __call__(self, batch: DataFrame, batch_id: int) -> None:
+        self.timings: dict[str, float] = {}
+        started = time.monotonic()
         batch.persist()
         clicks, _ = cleaning.cast_typed(batch.filter(F.col("kind") == "click"), "studentVle", ("event_id", "gen_ts"))
         subs, _ = cleaning.cast_typed(
@@ -90,14 +102,19 @@ class BatchWriter:
 
         click_days = [r["date"] for r in clicks.select("date").distinct().collect()]
         if click_days:
-            _append_once(clicks, "stream_vle_events", batch_id, ("date",))
+            with self._timed("append_clicks"):
+                _append_once(clicks, "stream_vle_events", batch_id, ("date",))
             self._refresh_daily(click_days)
         if not subs.isEmpty():
-            _append_once(subs, "stream_submission_events", batch_id, ())
-            self._write_submissions(subs)
-        for d in sorted(days):
-            self._close_day(d)
+            with self._timed("submissions"):
+                _append_once(subs, "stream_submission_events", batch_id, ())
+                self._write_submissions(subs)
+        if days:
+            with self._timed("close_days"):
+                self._close_days(sorted(days))
         batch.unpersist()
+        steps = " ".join(f"{k}={v:.1f}s" for k, v in self.timings.items())
+        print(f"batch {batch_id}: {time.monotonic() - started:.1f}s days={sorted(days)} {steps}", flush=True)
 
     def _refresh_daily(self, click_days: list[int]) -> None:
         """Rebuild the touched days of stream_student_vle from the event log."""
@@ -105,11 +122,12 @@ class BatchWriter:
         daily = cleaning.with_week(cleaning.dedupe_daily_clicks(events.select(*SOURCES["studentVle"])))
         path = settings.layer_path("silver", "stream_student_vle")
         condition = f"date IN ({','.join(str(d) for d in click_days)})"
-        if DeltaTable.isDeltaTable(self.spark, path):
-            daily.write.format("delta").mode("overwrite").option("replaceWhere", condition).save(path)
-        else:
-            daily.write.format("delta").partitionBy("date").save(path)
-            self.spark.sql(f"CREATE TABLE IF NOT EXISTS silver.stream_student_vle USING DELTA LOCATION '{path}'")
+        with self._timed("refresh_silver"):
+            if DeltaTable.isDeltaTable(self.spark, path):
+                daily.write.format("delta").mode("overwrite").option("replaceWhere", condition).save(path)
+            else:
+                daily.write.format("delta").partitionBy("date").save(path)
+                self.spark.sql(f"CREATE TABLE IF NOT EXISTS silver.stream_student_vle USING DELTA LOCATION '{path}'")
 
         activity = (
             self.spark.read.format("delta").load(path).filter(condition)
@@ -117,7 +135,8 @@ class BatchWriter:
             .agg(F.sum("sum_click").cast("int").alias("sum_click"), F.countDistinct("id_site").cast("int").alias("n_materials"))
             .withColumn("updated_at", F.current_timestamp())
         )
-        _cassandra_write(activity, "activity_by_enrolment")
+        with self._timed("activity_cassandra"):
+            _cassandra_write(activity, "activity_by_enrolment")
 
     def _write_submissions(self, subs: DataFrame) -> None:
         statuses = (
@@ -136,14 +155,33 @@ class BatchWriter:
         )
         _cassandra_write(statuses, "submission_status_by_assessment")
         # A late submission replaces the 'missing' row written when the deadline passed.
-        for row in statuses.select("id_assessment", "id_student").collect():
-            for status in (STATUS_MISSING, STATUS_UNREGISTERED):
-                self.session.execute(self.delete_status, (row["id_assessment"], status, row["id_student"]))
+        keys = statuses.select("id_assessment", "id_student").collect()
+        execute_concurrent_with_args(
+            self.session, self.delete_status,
+            [(r["id_assessment"], status, r["id_student"]) for r in keys for status in (STATUS_MISSING, STATUS_UNREGISTERED)],
+            concurrency=64,
+        )
         statuses.unpersist()
 
-    def _close_day(self, d: int) -> None:
-        daily = self.spark.table("silver.stream_student_vle") if self.spark.catalog.tableExists("silver.stream_student_vle") \
+    def _close_days(self, days: list[int]) -> None:
+        """Close each day in order. The inputs are read and cached once for all of them."""
+        daily = (
+            self.spark.table("silver.stream_student_vle").filter(F.col("date") <= max(days))
+            .groupBy(*rules.ENROLMENT, "date").agg(F.sum("sum_click").alias("sum_click"))
+            if self.spark.catalog.tableExists("silver.stream_student_vle")
             else self.spark.createDataFrame([], "id_student int, code_module string, code_presentation string, date int, sum_click int")
+        ).cache()
+        submitted = (
+            self.spark.table("silver.stream_submission_events").select("id_assessment", "id_student")
+            if self.spark.catalog.tableExists("silver.stream_submission_events")
+            else self.spark.createDataFrame([], "id_assessment int, id_student int")
+        ).cache()
+        for d in days:
+            self._close_day(d, daily, submitted)
+        daily.unpersist()
+        submitted.unpersist()
+
+    def _close_day(self, d: int, daily: DataFrame, submitted: DataFrame) -> None:
         alerts = rules.compute_alerts(
             daily, self.registrations, self.courses, d,
             settings.alert_inactive_days, settings.alert_low_activity_ratio,
@@ -152,11 +190,6 @@ class BatchWriter:
 
         due = self.assessments.filter(F.col("deadline") == d)
         if not due.isEmpty():
-            submitted = (
-                self.spark.table("silver.stream_submission_events").select("id_assessment", "id_student")
-                if self.spark.catalog.tableExists("silver.stream_submission_events")
-                else self.spark.createDataFrame([], "id_assessment int, id_student int")
-            )
             missing = (
                 due.join(self.registrations, ["code_module", "code_presentation"])
                 .join(submitted, ["id_assessment", "id_student"], "left_anti")
@@ -177,12 +210,18 @@ class BatchWriter:
 def main() -> None:
     spark = get_spark(APP_ID)
     ensure_layer_databases(spark)
+    # Keep the dedupe state (one key per event_id) off the JVM heap. The default store
+    # holds it in heap, and a catch-up batch after downtime adds millions of keys at once.
+    # The provider is fixed by the checkpoint: changing it needs oulad.streaming.reset.
+    spark.conf.set(
+        "spark.sql.streaming.stateStore.providerClass",
+        "org.apache.spark.sql.execution.streaming.state.RocksDBStateStoreProvider",
+    )
     raw = (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", settings.kafka_bootstrap)
         .option("subscribe", ",".join([settings.topic_vle_clicks, settings.topic_submissions, settings.topic_clock]))
         .option("startingOffsets", "earliest")
-        .option("maxOffsetsPerTrigger", settings.max_offsets_per_trigger)
         .load()
     )
     events = (
@@ -198,6 +237,19 @@ def main() -> None:
         .queryName(APP_ID)
         .start()
     )
+    # Log input rows and watermark drops per batch; any drop during a replay is a bug.
+    last = None
+    while query.isActive:
+        query.awaitTermination(5)
+        progress = query.lastProgress
+        if progress and progress["batchId"] != last:
+            last = progress["batchId"]
+            dropped = sum(op.get("numRowsDroppedByWatermark", 0) for op in progress.get("stateOperators", []))
+            print(
+                f"progress batch {last}: input={progress['numInputRows']} dropped_by_watermark={dropped} "
+                f"watermark={progress.get('eventTime', {}).get('watermark')}",
+                flush=True,
+            )
     query.awaitTermination()
 
 

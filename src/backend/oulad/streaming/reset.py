@@ -1,6 +1,6 @@
 """Reset the streaming branch so the replay can start again from day -25.
 
-Stop the streaming services first (docker compose --profile streaming stop). This:
+Stop the streaming services first (docker compose stop spark-streaming replay-producer). This:
   - deletes and recreates the Kafka topics,
   - deletes the streaming checkpoint and the silver.stream_* tables,
   - truncates the Cassandra tables the stream writes (BR1, BR2, sim_clock).

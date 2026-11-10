@@ -31,6 +31,17 @@ export type Alert = {
   reason: "inactive" | "low_activity" | "both";
 };
 
+/** One page of a day's alerts; `summary` covers the whole day, `total` the search matches. */
+export type AlertPage = {
+  sim_day: number | null;
+  page: number;
+  page_size: number;
+  total: number;
+  pages: number;
+  summary: { flagged: number; inactive: number; module_median_7d: number | null };
+  alerts: Alert[];
+};
+
 export type Assessment = {
   id_assessment: number;
   assessment_type: string;

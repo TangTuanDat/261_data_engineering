@@ -377,3 +377,27 @@ th {
   font-size: 0.7rem;
   color: var(--muted);
 }
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  margin: 12px 0;
+}
+
+.pager button {
+  font: inherit;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.pager button:disabled {
+  color: var(--muted);
+  cursor: default;
+}

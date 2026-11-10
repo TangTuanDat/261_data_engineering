@@ -73,19 +73,48 @@ def clock() -> dict:
 
 
 @app.get("/api/alerts")
-def alerts(module: str, presentation: str, day: int | None = None) -> dict:
-    """Alerts of one class on simulated day `day` (default: the latest closed day)."""
+def alerts(
+    module: str,
+    presentation: str,
+    day: int | None = None,
+    student: str = Query("", max_length=12, pattern=r"^\d*$", description="digits of id_student to match"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+) -> dict:
+    """One page of a class's alerts on simulated day `day` (default: the latest closed day).
+
+    Most inactive first. `student` keeps the students whose id contains those digits.
+    The day's alerts are one clustering slice of the class partition (at most a few
+    thousand rows), so the API reads the slice and pages it; the summary covers the day.
+    """
     if day is None:
         day = clock()["sim_day"]
+    empty = {"sim_day": day, "page": 1, "page_size": page_size, "total": 0, "pages": 0,
+             "summary": {"flagged": 0, "inactive": 0, "module_median_7d": None}, "alerts": []}
     if day is None:
-        return {"sim_day": None, "alerts": []}
-    rows = cassandra_session().execute(
+        return empty
+    rows = [r._asdict() for r in cassandra_session().execute(
         "SELECT id_student, days_inactive, clicks_7d, module_median_7d, reason, updated_at "
         "FROM alerts_by_module WHERE code_module = %s AND code_presentation = %s AND sim_day = %s",
         (module, presentation, day),
+    )]
+    if not rows:
+        return empty
+    summary = {
+        "flagged": len(rows),
+        "inactive": sum(r["reason"] != "low_activity" for r in rows),
+        "module_median_7d": rows[0]["module_median_7d"],
+    }
+    matches = sorted(
+        (r for r in rows if student in str(r["id_student"])),
+        key=lambda r: (-r["days_inactive"], r["clicks_7d"], r["id_student"]),
     )
-    items = sorted((r._asdict() for r in rows), key=lambda r: (-r["days_inactive"], r["clicks_7d"]))
-    return {"sim_day": day, "alerts": items}
+    pages = -(-len(matches) // page_size)
+    page = min(page, max(pages, 1))
+    return {
+        "sim_day": day, "page": page, "page_size": page_size, "total": len(matches), "pages": pages,
+        "summary": summary, "alerts": matches[(page - 1) * page_size: page * page_size],
+    }
 
 
 @app.get("/api/activity/{id_student}")

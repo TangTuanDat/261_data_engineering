@@ -4,7 +4,7 @@ Each check prints PASS or FAIL with the measured numbers; the exit code is the
 number of failed checks. C9 compares the stream's Cassandra alerts with a batch
 recomputation from Silver, so it needs the replay to have closed the given days.
 
-Run: python3 -m oulad.checks [C1 C2 ...] [--days 0,30,60]
+Run: python3 -m oulad.checks [C1 C2 ...] [--days 0,40,60]
 """
 
 import argparse
@@ -200,7 +200,7 @@ CHECKS: dict[str, Callable[[SparkSession, argparse.Namespace], Result]] = {
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("checks", nargs="*", default=[c for c in CHECKS if c != "C9"], help="default: C1-C8")
-    parser.add_argument("--days", type=lambda s: [int(x) for x in s.split(",")], default=[0, 30, 60],
+    parser.add_argument("--days", type=lambda s: [int(x) for x in s.split(",")], default=[0, 40, 60],
                         help="simulated days compared by C9")
     args = parser.parse_args()
 
