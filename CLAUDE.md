@@ -41,7 +41,7 @@ Topic: build a system proving a data engineering solution succeeds in the educat
 - Build once per task, after all edits: `cd report && latexmk`. Never build per edit. Never clean unless the build is corrupted.
 - If `pgrep -f '[l]atexmk.*-pvc'` finds the user's watcher, do not build; wait a few seconds, then read the log. (Bracket keeps pgrep from matching its own shell.)
 - Errors: `grep -nE ':[0-9]+: |^!' report/build/main.log` must be empty before finishing.
-- Pending placeholders: `[Tên đề tài]`, `[Họ và tên]`, `[MSSV]` (3 rows), `[Ngày tháng năm]` in `report/Sections/1-Title.tex`; `result.tex`: subsection Ứng dụng (`% TODO`), `[kết quả]`/`[ngưỡng]` in evaluation tables, final `% TODO` for task/SUS/EFLA results; `future.tex`: `[Kết quả ...]` sentences in Kết luận. Fill from measured results only.
+- Title page filled 2026-11-11 (title "Hệ thống cảnh báo sớm và phân tích học tập cho đào tạo từ xa", 3 members, date 15/11/2026); no placeholders left. Results in `result.tex`/`future.tex` are filled from measured runs (`_bench/` in the lakehouse volume); keep them that way. No user test (SUS/EFLA) was run; it was removed from the method on 2026-11-11.
 
 ## Diagrams
 - Source: `report/diagrams/<name>.excalidraw` (valid Excalidraw JSON; keep editable, never delete).

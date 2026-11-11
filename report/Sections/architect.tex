@@ -20,7 +20,7 @@ Hình~\ref{fig:architecture} mô tả kiến trúc của hệ thống. Dữ li�
     \label{fig:architecture}
 \end{figure}
 
-Về tổ chức lưu trữ, hệ thống dùng kiến trúc \textit{medallion} với ba tầng Bronze, Silver và Gold. Tầng Bronze chứa dữ liệu thô chưa kiểm tra, tầng Silver chứa dữ liệu đã làm sạch, kiểm tra và khử trùng lặp, còn tầng Gold chứa dữ liệu đã tổng hợp theo nhu cầu nghiệp vụ~\cite{databricks_medallion}. Về tổ chức xử lý, việc có hai nhánh song song với latency khác nhau giống kiến trúc Lambda, trong đó tầng xử lý theo lô tính lại toàn bộ kết quả từ dữ liệu gốc còn tầng tốc độ cập nhật kết quả mới nhất~\cite{marz2015bigdata}. Điểm yếu thường được nêu của Lambda là cùng một logic phải viết hai lần cho hai hệ thống khác nhau~\cite{kreps2014questioning}. Hệ thống giảm điểm yếu này bằng cách dùng Spark cho cả hai nhánh: Structured Streaming và Spark SQL theo lô dùng chung một API DataFrame, nên các hàm làm sạch và tính toán được viết một lần và gọi ở cả hai nơi~\cite{armbrust2018structured}.
+Về tổ chức lưu trữ, hệ thống dùng kiến trúc \textit{medallion} với ba tầng Bronze, Silver và Gold. Tầng Bronze chứa dữ liệu thô chưa kiểm tra, tầng Silver chứa dữ liệu đã làm sạch, kiểm tra và khử trùng lặp, còn tầng Gold chứa dữ liệu đã tổng hợp theo nhu cầu nghiệp vụ. Về tổ chức xử lý, việc có hai nhánh song song với latency khác nhau giống kiến trúc Lambda, trong đó tầng xử lý theo lô tính lại toàn bộ kết quả từ dữ liệu gốc còn tầng tốc độ cập nhật kết quả mới nhất. Điểm yếu của kiến trúc Lambda là cùng một logic phải viết hai lần cho hai hệ thống khác nhau. Hệ thống giảm điểm yếu này bằng cách dùng Spark cho cả hai nhánh: Structured Streaming và Spark SQL theo lô dùng chung một API DataFrame, nên các hàm làm sạch và tính toán được viết một lần và gọi ở cả hai nơi~\cite{spark_docs}.
 
 Các thành phần chính của kiến trúc:
 
@@ -29,7 +29,7 @@ Các thành phần chính của kiến trúc:
     \item \textbf{Apache Kafka:} hàng đợi thông điệp phân tán, lưu các sự kiện theo chủ đề (\textit{topic}) và cho phép đọc lại từ đầu khi cần xử lý lại.
     \item \textbf{Spark Structured Streaming:} tính tổng lượt nhấp theo ngày cho từng sinh viên, so sánh với thống kê của lớp và sinh ra cảnh báo.
     \item \textbf{Spark (theo lô):} nạp dữ liệu vào Bronze, làm sạch thành Silver, tạo các bảng Gold.
-    \item \textbf{Delta Lake:} định dạng bảng trên tệp Parquet, bổ sung giao dịch ACID (\textit{ACID transaction}), lệnh \texttt{MERGE} và truy vấn phiên bản cũ cho cả ba tầng.
+    \item \textbf{Delta Lake:} định dạng bảng trên tệp Parquet, bổ sung giao dịch ACID (\textit{ACID transaction})~\cite{elmasri2016fundamentals}, lệnh \texttt{MERGE} và truy vấn phiên bản cũ cho cả ba tầng.
     \item \textbf{Hive Metastore:} catalog chung chứa lược đồ và vị trí của các bảng Delta, để Spark SQL và application tham chiếu bảng bằng tên.
     \item \textbf{Apache Cassandra:} cơ sở dữ liệu phục vụ các truy vấn theo khóa với latency thấp: cảnh báo, trạng thái nộp bài, điểm rủi ro.
     \item \textbf{Application:} đọc Cassandra cho các màn hình cần dữ liệu mới và truy vấn tầng Gold qua Spark SQL cho các màn hình phân tích.
@@ -135,12 +135,12 @@ Nhánh luồng xử lý mỗi lô nhỏ (\textit{micro-batch}) theo các bước
 
 Với BR2, mỗi sự kiện nộp bài cập nhật trạng thái của cặp (sinh viên, bài đánh giá) thành ``đúng hạn'' hoặc ``muộn''. Khi ngày mô phỏng vượt qua hạn nộp, các sinh viên còn đăng ký tại hạn nộp mà chưa có sự kiện nộp bài được ghi trạng thái ``chưa nộp''. Bài nộp có \texttt{is\_banked} $= 1$ được ghi trạng thái ``bảo lưu'' và không tính vào tỷ lệ nộp bài.
 
-Spark chỉ đảm bảo ghi ít nhất một lần (\textit{at-least-once}) khi ghi ra hệ thống ngoài qua \texttt{foreachBatch}~\cite{spark_ss_guide}. Vì vậy mọi bảng Cassandra được thiết kế để phép ghi là \textit{upsert} theo khóa chính: ghi lại cùng một micro-batch sau sự cố cho ra đúng trạng thái như ghi một lần.
+Spark chỉ đảm bảo ghi ít nhất một lần (\textit{at-least-once}) khi ghi ra hệ thống ngoài qua \texttt{foreachBatch}~\cite{spark_docs}. Vì vậy mọi bảng Cassandra được thiết kế để phép ghi là \textit{upsert} theo khóa chính: ghi lại cùng một micro-batch sau sự cố cho ra đúng trạng thái như ghi một lần.
 
 \subsection{Mô hình dữ liệu phân tích}
 \label{subsec:star-schema}
 
-Tầng Gold tổ chức dữ liệu phân tích theo star schema~\cite{kimball2013toolkit} gồm ba fact table và năm dimension table (Hình~\ref{fig:star-schema}).
+Tầng Gold tổ chức dữ liệu phân tích theo star schema~\cite{elmasri2016fundamentals} gồm ba fact table và năm dimension table (Hình~\ref{fig:star-schema}).
 
 \begin{figure}[H]
     \centering
@@ -162,7 +162,7 @@ Tầng Gold tổ chức dữ liệu phân tích theo star schema~\cite{kimball20
 \subsection{Tầng phục vụ dữ liệu}
 \label{subsec:serving}
 
-Cassandra yêu cầu thiết kế bảng theo truy vấn: mỗi truy vấn của application có một bảng riêng, dữ liệu được lặp lại giữa các bảng khi cần, và khóa phân vùng (\textit{partition key}) quyết định dữ liệu nằm ở nút nào~\cite{cassandra_datamodeling}. Bảng~\ref{tab:cassandra_tables} liệt kê các bảng phục vụ và truy vấn tương ứng.
+Cassandra yêu cầu thiết kế bảng theo truy vấn: mỗi truy vấn của application có một bảng riêng, dữ liệu được lặp lại giữa các bảng khi cần, và khóa phân vùng (\textit{partition key}) quyết định dữ liệu nằm ở nút nào~\cite{cassandra_docs}. Bảng~\ref{tab:cassandra_tables} liệt kê các bảng phục vụ và truy vấn tương ứng.
 
 \begin{table}[H]
   \centering
@@ -213,13 +213,13 @@ Bảng~\ref{tab:br_mapping} tóm tắt mỗi yêu cầu đi qua nhánh nào, dù
 
 \subsubsection{Phương án A: Apache Flink cho nhánh luồng}
 
-Flink xử lý từng bản ghi ngay khi đến (\textit{record-at-a-time}), trong khi Spark Structured Streaming mặc định gom sự kiện thành các micro-batch. Tài liệu của Spark cho biết chế độ micro-batch đạt latency tốt nhất khoảng 100 ms với đảm bảo xử lý đúng một lần (\textit{exactly-once}); chế độ xử lý liên tục đạt khoảng 1 ms nhưng chỉ đảm bảo at-least-once và không hỗ trợ phép gom nhóm~\cite{spark_ss_guide}. Flink đạt đảm bảo exactly-once từ đầu đến cuối với Kafka nhờ cơ chế cam kết hai pha (\textit{two-phase commit}) gắn với các điểm kiểm tra (\textit{checkpoint})~\cite{flink_exactly_once}.
+Flink xử lý từng bản ghi ngay khi đến (\textit{record-at-a-time}), trong khi Spark Structured Streaming mặc định gom sự kiện thành các micro-batch. Tài liệu của Spark cho biết chế độ micro-batch đạt latency tốt nhất khoảng 100 ms với đảm bảo xử lý đúng một lần (\textit{exactly-once}); chế độ xử lý liên tục đạt khoảng 1 ms nhưng chỉ đảm bảo at-least-once và không hỗ trợ phép gom nhóm~\cite{spark_docs}. Flink đạt đảm bảo exactly-once từ đầu đến cuối với Kafka: KafkaSink ghi mọi bản ghi trong một transaction của Kafka và chỉ commit transaction đó khi điểm kiểm tra (\textit{checkpoint}) hoàn tất~\cite{flink_docs}, tức một dạng cam kết hai pha (\textit{two-phase commit}) gắn với checkpoint.
 
 Karimov và cộng sự~\cite{karimov2018benchmarking} so sánh Storm, Spark và Flink và ghi nhận Spark có latency cao hơn nhưng ổn định hơn với phép gom theo cửa sổ, hoạt động kém hơn trên cụm từ 3 nút trở xuống, xử lý dữ liệu lệch tốt hơn, còn Flink chịu được tải tăng đột biến tốt hơn với phép nối theo cửa sổ. Nghiên cứu này dùng API DStream cũ của Spark 2.0 chứ không phải Structured Streaming, nên kết quả chỉ mang tính tham khảo cho phiên bản hiện tại. Đề tài dùng lại các định nghĩa đo lường của nghiên cứu này ở Chương~\ref{sec:evaluation}.
 
 \subsubsection{Phương án B: DuckDB trên một máy cho nhánh theo lô}
 
-DuckDB là hệ quản trị cơ sở dữ liệu phân tích chạy trong một tiến trình, lưu trữ theo cột và thực thi truy vấn song song trên các nhân của một máy~\cite{raasveldt2019duckdb}. Phương án B thay Spark và Delta Lake ở nhánh theo lô bằng DuckDB, giữ nguyên các quy tắc làm sạch và star schema, viết lại các bước biến đổi bằng SQL.
+DuckDB là hệ quản trị cơ sở dữ liệu phân tích chạy trong một tiến trình, lưu trữ theo cột và thực thi truy vấn song song trên các nhân của một máy~\cite{duckdb_docs}. Phương án B thay Spark và Delta Lake ở nhánh theo lô bằng DuckDB, giữ nguyên các quy tắc làm sạch và star schema, viết lại các bước biến đổi bằng SQL.
 
 Phương án này dựa trên lập luận của McSherry và cộng sự~\cite{mcsherry2015cost}: nhiều hệ thống phân tán cần hàng trăm nhân mới vượt được một chương trình chạy trên một luồng thực thi (\textit{thread}) được viết tốt. Với khoảng 450 MB dữ liệu, OULAD nằm gọn trong bộ nhớ của một máy tính cá nhân, nên chi phí khởi động JVM và trao đổi dữ liệu giữa các tác vụ của Spark có thể lớn hơn phần lợi ích của xử lý song song.
 
