@@ -168,6 +168,29 @@ Rebuild only after changing a Dockerfile or `requirements.txt`, or after changin
 </details>
 
 <details>
+<summary><b>Benchmarks and acceptance tests (report evaluation)</b></summary>
+
+These compare the chosen stack with the two alternatives in the report: **DuckDB** for batch (phương án B) and **Flink** for streaming (phương án A). Results are appended to `_bench/*.jsonl` in the `lakehouse` volume. Batch runs write to their own folders. Streaming runs replay into fresh Kafka topics; the Spark runs rewrite the app's BR1/BR2 rows in Cassandra with the same values, so stop `spark-streaming` first.
+
+```bash
+# Batch: Spark + Delta vs DuckDB at 10%..4x of the data and 1..16 threads (~2 h)
+docker compose run --rm spark-batch python3 -m oulad.bench.scale     # build the scaled CSVs once
+scripts/bench-batch.sh
+docker compose run --rm spark-batch python3 -m oulad.bench.compare --db duckdb/100-c16-r1.duckdb   # C10, batch half
+
+# Streaming: Spark vs Flink, days -25..60 at 5 / 2 / 1 / 0.5 s per day (~1 h, fresh topics per run)
+scripts/bench-stream.sh
+docker compose run --rm spark-batch python3 -m oulad.checks C10 --days 0,40,60   # C10, Flink half
+
+# Response times of the app's queries (API, Spark Thrift, DuckDB)
+docker compose run --rm --no-deps -v oulad_lakehouse:/data/lakehouse:ro api python3 -m oulad.bench.serving
+
+# One task per BR: the app's answer vs an answer key computed separately on Silver
+docker compose run --rm spark-batch python3 -m oulad.bench.tasks
+```
+</details>
+
+<details>
 <summary><b>Stop / wipe</b></summary>
 
 ```bash
@@ -199,8 +222,11 @@ src/backend/oulad/
   rules.py                  # BR1 alert + BR2 status rules, shared by batch and stream
   batch/                    # bronze → silver → gold → model → publish
   streaming/                # replay_producer, alerts (Structured Streaming), reset
-  checks.py                 # correctness checks C1–C9
+  checks.py                 # correctness checks C1–C10
   api/                      # FastAPI
+  bench/                    # benchmarks (DuckDB batch, streaming latency, serving, BR tasks)
+  flink/                    # phương án A: BR1 alerts on PyFlink
+scripts/bench-*.sh          # benchmark matrices
 src/backend/<tool>/         # one Dockerfile + config per service
 src/frontend/               # React + Vite + TypeScript
 ```

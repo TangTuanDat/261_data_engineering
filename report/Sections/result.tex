@@ -5,7 +5,53 @@ Chương này gồm hai phần. Phần đầu trình bày application khai thác
 
 \subsection{Ứng dụng}
 \label{subsec:application}
-% TODO: trình bày application sau khi chọn công nghệ và hiện thực.
+
+Application là một ứng dụng web gồm sáu màn hình, mỗi màn hình phục vụ một yêu cầu nghiệp vụ và một nhóm người dùng (Bảng~\ref{tab:app_screens}). Ở đầu trang, người dùng chọn một lớp, tức một đợt học của một học phần (ví dụ FFF 2014J), và mọi màn hình hiển thị dữ liệu của lớp đó. Đầu trang cũng hiển thị ngày mô phỏng mà nhánh luồng đã xử lý xong, đọc từ bảng \texttt{sim\_clock} của Cassandra.
+
+Giao diện viết bằng React 19 và TypeScript, được Vite đóng gói thành các tệp tĩnh do nginx phục vụ. nginx chuyển các yêu cầu có đường dẫn \texttt{/api} tới một API viết bằng FastAPI. API chỉ đọc dữ liệu và có hai đường đọc, tương ứng với hai loại truy vấn ở Mục~\ref{subsec:serving}: truy vấn theo khóa của BR1, BR2 và BR5 đọc một phân vùng Cassandra, còn truy vấn phân tích của BR3, BR4 và BR6 chạy SQL trên các bảng Gold qua Spark Thrift Server. Các tham số do người dùng nhập (mã lớp, mã sinh viên) được truyền vào truy vấn dưới dạng tham số, không ghép trực tiếp vào câu SQL.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.6cm}@{}}
+    \toprule
+    \textbf{BR} & \textbf{Người dùng} & \textbf{Nội dung màn hình} & \textbf{Nguồn dữ liệu} \\ \midrule
+    BR1 & Giảng viên hướng dẫn & Sinh viên cần liên hệ tại ngày mô phỏng, lý do cảnh báo, số ngày không hoạt động và lượt nhấp 7 ngày gần nhất; phân trang 50 dòng, tìm theo mã sinh viên, tự cập nhật theo luồng & Cassandra \texttt{alerts\_\allowbreak{}by\_\allowbreak{}module} (nhánh luồng) \\
+    BR2 & Giảng viên, trưởng học phần & Chọn một bài đánh giá; số sinh viên và danh sách sinh viên theo trạng thái đúng hạn, trễ hạn, chưa nộp, bảo lưu, đã hủy đăng ký & Cassandra \texttt{submission\_\allowbreak{}status\_\allowbreak{}by\_\allowbreak{}assessment} (nhánh luồng) \\
+    BR3 & Sinh viên & Lượt nhấp theo tuần, lượt nhấp lũy kế và điểm trung bình của sinh viên, so với tứ phân vị của lớp và trung vị của nhóm sinh viên đạt ở các đợt học trước & Gold \texttt{mart\_\allowbreak{}student\_\allowbreak{}weekly}, \texttt{mart\_\allowbreak{}cohort\_\allowbreak{}weekly}, \texttt{mart\_\allowbreak{}success\_\allowbreak{}benchmark} \\
+    BR4 & Nhà thiết kế học phần & Năm học liệu ít được dùng nhất, mức sử dụng theo loại học liệu, các học liệu chênh lệch nhiều nhất giữa nhóm đạt và nhóm không đạt & Gold \texttt{mart\_\allowbreak{}material\_\allowbreak{}summary} \\
+    BR5 & Nhóm hỗ trợ sinh viên & 20 sinh viên có điểm rủi ro cao nhất ở một tuần; chỉ số của mô hình so với mô hình cơ sở & Cassandra \texttt{risk\_\allowbreak{}by\_\allowbreak{}module}, Gold \texttt{model\_\allowbreak{}metrics} \\
+    BR6 & Ban quản lý & Tỷ lệ rút học phần, trượt, đạt và xuất sắc theo nhóm sinh viên (IMD, vùng, độ tuổi, khuyết tật, học vấn, giới tính); số sinh viên rút theo tuần & Gold \texttt{fact\_\allowbreak{}enrollment\_\allowbreak{}outcome}, \texttt{dim\_\allowbreak{}student} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Các màn hình của application}
+  \label{tab:app_screens}
+\end{table}
+
+Màn hình BR1 (Hình~\ref{fig:app-br1}) là màn hình chính của giảng viên. Khi không chọn ngày, màn hình theo ngày mới nhất mà nhánh luồng đã xử lý và tải lại sau mỗi 3 giây, nên danh sách thay đổi ngay trong lúc replay producer phát lại dữ liệu. Danh sách được sắp theo số ngày không hoạt động giảm dần; API đọc một phân vùng Cassandra của lớp và ngày đã chọn rồi sắp xếp, lọc và phân trang phía máy chủ. Các thẻ phía trên tóm tắt cả ngày: số sinh viên bị cảnh báo, số sinh viên không hoạt động từ $N$ ngày trở lên và trung vị lượt nhấp 7 ngày của lớp.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/app-br1.png}
+    \caption{Màn hình BR1: danh sách sinh viên cần liên hệ của lớp FFF 2014J tại ngày mô phỏng 40}
+    \label{fig:app-br1}
+\end{figure}
+
+Màn hình BR2 dùng cùng dữ liệu luồng: khi hạn nộp của một bài đánh giá trôi qua, các sinh viên chưa nộp xuất hiện với trạng thái chưa nộp hoặc đã hủy đăng ký, và chuyển sang trễ hạn khi bài nộp muộn đến. Các màn hình BR3, BR4 và BR6 (Hình~\ref{fig:app-br3} và Hình~\ref{fig:app-br6}) đọc tầng Gold do nhánh theo lô tạo ra. Màn hình BR3 vẽ đường của sinh viên cùng dải tứ phân vị của lớp để sinh viên tự so sánh mà không thấy dữ liệu của sinh viên khác. Màn hình BR6 cho phép ban quản lý đổi chiều phân nhóm và lọc theo học phần hoặc lớp.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/app-br3.png}
+    \caption{Màn hình BR3: lượt nhấp lũy kế của một sinh viên so với lớp và nhóm sinh viên đạt}
+    \label{fig:app-br3}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{figures/app-br6.png}
+    \caption{Màn hình BR6: tỷ lệ kết quả cuối kỳ theo nhóm IMD}
+    \label{fig:app-br6}
+\end{figure}
 
 \subsection{Phương pháp đánh giá}
 \label{subsec:eval-method}
@@ -14,9 +60,9 @@ Ba tiêu chí được đánh giá theo thứ tự: tính đúng đắn trước
 
 \subsubsection{Tính đúng đắn của dữ liệu}
 
-Theo chuẩn ISO/IEC 25012, chất lượng dữ liệu gồm các đặc tính như độ chính xác (\textit{accuracy}: dữ liệu biểu diễn đúng giá trị thật), độ đầy đủ (\textit{completeness}: có giá trị cho mọi thuộc tính cần thiết) và tính nhất quán (\textit{consistency}: không mâu thuẫn với dữ liệu khác). Chuẩn này cũng phân biệt chất lượng vốn có của dữ liệu với chất lượng mà hệ thống giữ được khi xử lý~\cite{iso25012}. Chương~\ref{sec:data} đã khảo sát chất lượng vốn có của OULAD. Phần này kiểm tra phần thứ hai: đường ống có giữ đúng nội dung dữ liệu nguồn và áp dụng đúng các quy tắc nghiệp vụ hay không.
+Chất lượng dữ liệu thường được mô tả qua các đặc tính như độ chính xác (\textit{accuracy}: dữ liệu biểu diễn đúng giá trị thật), độ đầy đủ (\textit{completeness}: có giá trị cho mọi thuộc tính cần thiết) và tính nhất quán (\textit{consistency}: không mâu thuẫn với dữ liệu khác). Cần phân biệt chất lượng vốn có của dữ liệu với chất lượng mà hệ thống giữ được khi xử lý. Chương~\ref{sec:data} đã khảo sát chất lượng vốn có của OULAD. Phần này kiểm tra phần thứ hai: đường ống có giữ đúng nội dung dữ liệu nguồn và áp dụng đúng các quy tắc nghiệp vụ hay không.
 
-Mỗi kiểm tra được viết như một ``kiểm thử đơn vị cho dữ liệu'', theo cách tiếp cận của thư viện Deequ~\cite{schelter2018deequ}: một câu truy vấn trả về các dòng vi phạm hoặc một cặp giá trị cần bằng nhau, và kiểm tra đạt khi không có dòng vi phạm. Các kiểm tra được chạy tự động sau mỗi lần chạy đường ống. Bảng~\ref{tab:correctness_tests} liệt kê bộ kiểm tra; các giá trị reconciliation lấy từ kết quả khảo sát ở Bảng~\ref{tab:oulad_scale} và Bảng~\ref{tab:oulad_quality}.
+Mỗi kiểm tra được viết như một ``kiểm thử đơn vị cho dữ liệu'': một câu truy vấn trả về các dòng vi phạm hoặc một cặp giá trị cần bằng nhau, và kiểm tra đạt khi không có dòng vi phạm. Các kiểm tra được chạy tự động sau mỗi lần chạy đường ống. Bảng~\ref{tab:correctness_tests} liệt kê bộ kiểm tra; các giá trị reconciliation lấy từ kết quả khảo sát ở Bảng~\ref{tab:oulad_scale} và Bảng~\ref{tab:oulad_quality}.
 
 \begin{table}[H]
   \centering
@@ -40,7 +86,7 @@ Mỗi kiểm tra được viết như một ``kiểm thử đơn vị cho dữ l
   \label{tab:correctness_tests}
 \end{table}
 
-Kiểm tra C8 cần thêm một bước đối chứng. Nhóm cố ý tạo một phiên bản đặc trưng có data leakage (thêm \texttt{date\_unregistration} hoặc dùng điểm của các bài nộp sau ngày cắt) và so sánh chất lượng mô hình với phiên bản đúng. Nếu phiên bản có data leakage cho kết quả cao hơn rõ rệt ở các tuần đầu, data leakage là có thật trên OULAD và kiểm tra C8 là cần thiết~\cite{kaufman2012leakage}.
+Kiểm tra C8 cần thêm một bước đối chứng. Nhóm cố ý tạo một phiên bản đặc trưng có data leakage (thêm \texttt{date\_unregistration} hoặc dùng điểm của các bài nộp sau ngày cắt) và so sánh chất lượng mô hình với phiên bản đúng. Nếu phiên bản có data leakage cho kết quả cao hơn rõ rệt ở các tuần đầu, data leakage là có thật trên OULAD và kiểm tra C8 là cần thiết.
 
 Kiểm tra C9 cần thiết vì Spark chỉ đảm bảo ghi at-least-once khi ghi ra Cassandra (Mục~\ref{subsec:processing}). Kiểm tra này xác nhận rằng thiết kế ghi đè theo khóa chính đủ để kết quả không phụ thuộc vào việc một micro-batch bị ghi một hay nhiều lần.
 
@@ -49,47 +95,49 @@ Kiểm tra C9 cần thiết vì Spark chỉ đảm bảo ghi at-least-once khi g
 \paragraph{Nhánh luồng.} Nhóm dùng ba đại lượng do Karimov và cộng sự định nghĩa~\cite{karimov2018benchmarking}:
 
 \begin{itemize}
-    \item \textbf{Độ trễ theo thời gian sự kiện (\textit{event-time latency}):} khoảng thời gian từ lúc sự kiện được sinh ra đến lúc kết quả tương ứng được ghi ra đích. Replay producer gắn thời điểm sinh \texttt{gen\_ts} vào mỗi sự kiện; Spark ghi kèm thời điểm ghi vào Cassandra.
-    \item \textbf{Độ trễ theo thời gian xử lý (\textit{processing-time latency}):} khoảng thời gian từ lúc sự kiện vào Kafka đến lúc kết quả được ghi ra, dùng dấu thời gian của bản ghi Kafka làm thời điểm vào hệ thống.
+    \item \textbf{Độ trễ theo thời gian sự kiện (\textit{event-time latency}):} khoảng thời gian từ lúc sự kiện được sinh ra đến lúc kết quả tương ứng được ghi ra đích. Kết quả của BR1 là danh sách cảnh báo của một ngày mô phỏng $d$, và danh sách này chỉ tính được khi sự kiện cuối cùng của ngày $d$ đã đến. Vì vậy latency của ngày $d$ được đo từ thời điểm sinh \texttt{gen\_ts} của sự kiện đồng hồ ngày $d$ (replay producer gửi sự kiện này ngay sau khi gửi xong mọi sự kiện của ngày) đến thời điểm dòng cảnh báo cuối cùng của ngày $d$ được ghi vào Cassandra, lấy bằng hàm \texttt{WRITETIME} của Cassandra.
+    \item \textbf{Độ trễ theo thời gian xử lý (\textit{processing-time latency}):} khoảng thời gian từ lúc sự kiện vào Kafka đến lúc kết quả được ghi ra. Kafka gắn cho mỗi bản ghi thời điểm producer gửi, và producer cùng broker chạy trên một máy, nên đại lượng này chỉ khác event-time latency vài mili giây. Nhóm chỉ báo cáo event-time latency.
     \item \textbf{Thông lượng bền vững (\textit{sustainable throughput}):} tốc độ đầu vào cao nhất mà hệ thống xử lý được mà latency không tăng liên tục theo thời gian.
 \end{itemize}
 
-Khi đo hiệu năng, replay producer không chờ theo ngày mô phỏng mà gửi sự kiện với tốc độ cố định (số sự kiện mỗi giây), chạy như một tiến trình riêng. Sustainable throughput được tìm bằng cách bắt đầu từ tốc độ cao rồi giảm dần cho đến khi latency và độ trễ tiêu thụ (\textit{consumer lag}) của Kafka không còn tăng. Theo phương pháp của Karimov và cộng sự, 25\% dữ liệu đầu được bỏ qua để hệ thống ổn định, và latency được báo cáo bằng các phân vị 50, 95 và 99~\cite{karimov2018benchmarking}. Mỗi cấu hình được chạy ít nhất ba lần. Các tham số ảnh hưởng đến kết quả, gồm chu kỳ kích hoạt micro-batch, số offset tối đa mỗi lô, số phân vùng trao đổi và ngưỡng watermark của Spark, cùng mức song song và chu kỳ checkpoint của Flink, được ghi lại cùng kết quả. Cùng một luồng sự kiện được phát cho Spark và Flink (phương án A).
+Replay producer phát lại các ngày $-25$ đến 60 (4.554.086 sự kiện) với nhịp cố định 5, 2, 1 và 0,5 giây cho mỗi ngày mô phỏng. Tốc độ đầu vào thực tế của mỗi lần chạy được tính từ thời điểm sinh của sự kiện đồng hồ đầu tiên và cuối cùng. Theo định nghĩa của Karimov và cộng sự, một nhịp được coi là bền vững khi latency không tăng dần theo thời gian. Với micro-batch, latency không tăng đều mà tăng theo từng bậc: khi bị chậm, Spark gom phần tồn đọng vào một vài lô rất lớn, nên hệ số góc của latency theo ngày không phản ánh đúng việc hệ thống bị tụt lại. Vì vậy nhóm gắn điều kiện bền vững với yêu cầu của BR1: một nhịp là bền vững khi latency phân vị 95 không vượt quá 60 giây, tức cảnh báo của một ngày xuất hiện trên application chậm nhất 60 giây sau khi ngày đó được phát (Bảng~\ref{tab:effectiveness_tasks}), và latency không tăng dần theo ngày (hệ số góc của đường hồi quy tuyến tính không lớn hơn 0,1 giây mỗi ngày). Sustainable throughput là tốc độ đầu vào của nhịp nhanh nhất còn bền vững. Theo phương pháp của Karimov và cộng sự, 25\% số ngày đầu được bỏ qua để hệ thống ổn định, và latency được báo cáo bằng các phân vị 50, 95 và 99~\cite{karimov2018benchmarking}. Do giới hạn thời gian, mỗi cấu hình được chạy một lần.
+
+Mỗi lần chạy phát lại vào một bộ topic Kafka riêng, nên Spark và Flink (phương án A) nhận cùng một luồng sự kiện nhưng không chạy cùng lúc. Job Spark là job của giải pháp chọn, không thay đổi: micro-batch bắt đầu ngay khi lô trước xong, không giới hạn số offset mỗi lô, 16 phân vùng trao đổi, watermark 2 ngày, chế độ cục bộ với 16 thread. Job Flink viết bằng PyFlink 1.20 với mức song song 4 (bằng số phân vùng của topic). Job này chỉ tính BR1 và giữ trạng thái trong bộ nhớ của toán tử, không có checkpoint, trong khi job Spark còn ghi nhật ký sự kiện vào Delta Lake, cập nhật BR2 và hoạt động theo ngày vào Cassandra. Kết quả của Flink vì vậy là trường hợp thuận lợi nhất cho phương án A.
 
 \paragraph{Nhánh theo lô.} Nhóm đo thời gian chạy của từng bước Bronze, Silver và Gold trên các quy mô dữ liệu khác nhau:
 
 \begin{itemize}
-    \item \textbf{Quy mô nhỏ hơn dữ liệu gốc:} 10\%, 25\%, 50\% và 100\% số lượt đăng ký, lấy mẫu theo sinh viên để giữ nguyên toàn bộ dữ liệu của mỗi sinh viên được chọn.
-    \item \textbf{Quy mô lớn hơn dữ liệu gốc:} nhân bản dữ liệu 2, 4 và 8 lần, mỗi bản sao được cộng thêm một khoảng cố định vào mã sinh viên để khóa không trùng và các kiểm tra C3, C4 vẫn đạt.
-    \item \textbf{Mức song song:} Spark chạy cục bộ với 1, 2, 4 và 8 nhân; DuckDB chạy với cùng số thread. Hệ số tăng tốc (\textit{speedup}) được tính bằng $S(p) = T(1) / T(p)$, với $T(p)$ là thời gian chạy trên $p$ nhân.
+    \item \textbf{Quy mô nhỏ hơn dữ liệu gốc:} 10\%, 25\%, 50\% và 100\% số sinh viên, lấy mẫu theo giá trị băm của mã sinh viên để giữ nguyên toàn bộ dữ liệu của mỗi sinh viên được chọn.
+    \item \textbf{Quy mô lớn hơn dữ liệu gốc:} nhân bản dữ liệu 2 và 4 lần, bản sao thứ $k$ được cộng thêm $k \times 10.000.000$ vào mã sinh viên để khóa không trùng và các kiểm tra C3, C4 vẫn đạt. Mức 8 lần được bỏ do giới hạn thời gian đo.
+    \item \textbf{Mức song song:} ở quy mô 100\%, Spark chạy cục bộ với 1, 2, 4, 8 và 16 thread; DuckDB chạy với cùng số thread. Hệ số tăng tốc (\textit{speedup}) được tính bằng $S(p) = T(1) / T(p)$, với $T(p)$ là thời gian chạy với $p$ thread.
 \end{itemize}
 
-Mục tiêu của phép đo nhiều quy mô là tìm điểm, nếu có, mà Spark bắt đầu nhanh hơn DuckDB (phương án B) trên cùng một máy, theo tinh thần của chỉ số COST~\cite{mcsherry2015cost}. Lần chạy đầu (bộ nhớ đệm trống) và các lần chạy sau được báo cáo riêng. Nhóm áp dụng các khuyến nghị của Raasveldt và cộng sự để so sánh công bằng: công bố đủ cấu hình để lặp lại được, tối ưu cả hai hệ thống ở mức tương đương, kiểm tra kết quả trước khi so thời gian và tách thời gian tiền xử lý khỏi thời gian truy vấn~\cite{raasveldt2018fair}.
+Mục tiêu của phép đo nhiều quy mô là tìm điểm, nếu có, mà Spark bắt đầu nhanh hơn DuckDB (phương án B) trên cùng một máy, theo tinh thần của chỉ số COST~\cite{mcsherry2015cost}. Cấu hình 100\% với 16 thread được chạy ba lần; lần đầu được báo cáo riêng, hai lần sau lấy trung bình. Các cấu hình khác chạy một lần. Nhóm áp dụng các khuyến nghị của Raasveldt và cộng sự để so sánh công bằng: công bố đủ cấu hình để lặp lại được, tối ưu cả hai hệ thống ở mức tương đương, kiểm tra kết quả trước khi so thời gian và tách thời gian tiền xử lý khỏi thời gian truy vấn~\cite{raasveldt2018fair}. Cụ thể, hai hệ thống chạy trong cùng một container và đọc cùng các tệp CSV; Spark dùng bộ nhớ driver 2 GB và DuckDB dùng giới hạn bộ nhớ 2 GB; cả hai ghi kết quả ra đĩa (tệp Delta Lake và tệp cơ sở dữ liệu DuckDB). Spark chạy nguyên các job Bronze, Silver, Gold của giải pháp chọn, chỉ thay Hive Metastore bằng catalog trong bộ nhớ để không ghi đè các bảng mà application đang đọc; thời gian khởi động JVM được tính riêng. Các bảng Silver và Gold của DuckDB được so sánh từng dòng với bảng của Spark trước khi đo (kiểm tra C10).
 
-\paragraph{Truy vấn phục vụ.} Thời gian phản hồi của các truy vấn mà application gửi đi được đo bằng phân vị 50 và 95 trên ít nhất 100 lần gọi: truy vấn Cassandra cho BR1, BR2 và BR5, và truy vấn SQL trên tầng Gold cho BR3, BR4 và BR6 (qua Spark SQL và qua DuckDB).
+\paragraph{Truy vấn phục vụ.} Thời gian phản hồi của các truy vấn mà application gửi đi được đo bằng phân vị 50 và 95 trên 100 lần gọi, sau 5 lần gọi khởi động. Phép đo thứ nhất gọi API qua HTTP với yêu cầu chính của từng màn hình: truy vấn Cassandra cho BR1, BR2 và BR5, và truy vấn SQL trên tầng Gold cho BR3, BR4 và BR6. Phép đo thứ hai chạy chính các câu SQL của BR3, BR4 và BR6 (lấy từ mã của API) trên Spark Thrift Server và trên cơ sở dữ liệu DuckDB của phương án B.
 
-\paragraph{Môi trường đo.} Mọi phép đo chạy trên cùng một máy tính cá nhân, các dịch vụ chạy trong container với giới hạn bộ nhớ cố định. Cấu hình phần cứng và phiên bản phần mềm được ghi ở Bảng~\ref{tab:eval_env}.
+\paragraph{Môi trường đo.} Mọi phép đo chạy trên cùng một máy tính xách tay, các dịch vụ chạy trong container Docker không giới hạn bộ nhớ. Cấu hình phần cứng và phiên bản phần mềm được ghi ở Bảng~\ref{tab:eval_env}.
 
 \begin{table}[H]
   \centering
   \small
-  \begin{tabular}{@{}ll@{}}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{Thành phần} & \textbf{Cấu hình} \\ \midrule
-    CPU, RAM, hệ điều hành & [kết quả] \\
-    Docker và giới hạn bộ nhớ từng dịch vụ & [kết quả] \\
-    Kafka, Spark, Delta Lake & [kết quả] \\
-    Hive Metastore, Cassandra & [kết quả] \\
-    Flink, DuckDB & [kết quả] \\
+    CPU, RAM, hệ điều hành & AMD Ryzen 7 5700U (8 nhân, 16 thread), 18 GB RAM, Fedora 44 (Linux 7.2) \\
+    Docker và bộ nhớ & Docker 29.9, Docker Compose 5.6; container không giới hạn bộ nhớ; Spark driver 2 GB, DuckDB 2 GB \\
+    Kafka, Spark, Delta Lake & Kafka 3.9.2 (KRaft), Spark 3.5.9 (Java 17), Delta Lake 3.3.3 \\
+    Hive Metastore, Cassandra & Hive Metastore 3.1.3 trên PostgreSQL 16, Cassandra 5.0.9 \\
+    Flink, DuckDB & Flink 1.20.1 qua PyFlink (Java 11), DuckDB 1.2.2 \\
     \bottomrule
-  \end{tabular}
+  \end{tabularx}
   \caption{Môi trường đánh giá}
   \label{tab:eval_env}
 \end{table}
 
 \subsubsection{Hiệu quả khai thác dữ liệu qua application}
 
-Đánh giá hiệu quả trả lời câu hỏi: mỗi nhóm người dùng có lấy được thông tin họ cần từ application một cách đúng và nhanh hay không. Một tổng quan về các dashboard learning analytics ghi nhận rằng phần lớn nghiên cứu chỉ đánh giá ở mức thăm dò~\cite{schwendimann2017perceiving}. Đề tài cũng không thể đo tác động thật lên kết quả học tập, nên nhóm đánh giá ở ba mức có thể kiểm chứng được.
+Đánh giá hiệu quả trả lời câu hỏi: mỗi nhóm người dùng có lấy được thông tin họ cần từ application một cách đúng và nhanh hay không. Đề tài không thể đo tác động thật lên kết quả học tập, nên nhóm đánh giá ở hai mức có thể kiểm chứng được bằng dữ liệu: kiểm thử theo yêu cầu và chất lượng dự báo.
 
 \paragraph{Kiểm thử theo yêu cầu.} Mỗi yêu cầu nghiệp vụ có một tác vụ cụ thể với đáp án chuẩn tính bằng một câu SQL độc lập trên tầng Silver (Bảng~\ref{tab:effectiveness_tasks}). Yêu cầu được coi là đạt khi application cho ra đúng đáp án chuẩn.
 
@@ -99,9 +147,9 @@ Mục tiêu của phép đo nhiều quy mô là tìm điểm, nếu có, mà Spa
   \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
     \toprule
     \textbf{BR} & \textbf{Người dùng} & \textbf{Tác vụ kiểm thử} & \textbf{Tiêu chí chấp nhận} \\ \midrule
-    BR1 & Giảng viên hướng dẫn & Liệt kê sinh viên của một lớp không hoạt động từ $N$ ngày trở lên tại ngày mô phỏng $d$ & Danh sách trùng đáp án chuẩn; cảnh báo xuất hiện trên application chậm nhất [ngưỡng] giây sau khi ngày $d$ được phát \\
+    BR1 & Giảng viên hướng dẫn & Liệt kê sinh viên của một lớp không hoạt động từ $N$ ngày trở lên tại ngày mô phỏng $d$ & Danh sách trùng đáp án chuẩn; cảnh báo xuất hiện trên application chậm nhất 60 giây sau khi ngày $d$ được phát, ở nhịp phát lại của buổi demo (5 giây mỗi ngày) \\
     BR2 & Giảng viên, trưởng học phần & Liệt kê sinh viên chưa nộp bài TMA đầu tiên của một lớp & Danh sách trùng đáp án chuẩn, không chứa sinh viên đã hủy đăng ký hoặc có kết quả bảo lưu \\
-    BR3 & Sinh viên & Xem vị trí của mình so với lớp và nhóm sinh viên đạt ở một tuần & Giá trị trên biểu đồ trùng với bảng mart tương ứng \\
+    BR3 & Sinh viên & Xem vị trí của mình so với lớp và nhóm sinh viên đạt ở một tuần & Lượt nhấp lũy kế của sinh viên và trung vị của lớp trên application trùng đáp án chuẩn \\
     BR4 & Nhà thiết kế học phần & Tìm năm học liệu ít được dùng nhất của một lớp & Danh sách trùng đáp án chuẩn \\
     BR5 & Nhóm hỗ trợ sinh viên & Xem danh sách sinh viên có điểm rủi ro cao nhất ở tuần 4 & Chỉ số mô hình ở Bảng~\ref{tab:result_model} tốt hơn mô hình cơ sở \\
     BR6 & Ban quản lý & So sánh tỷ lệ rút học phần giữa nhóm IMD thấp nhất và cao nhất & Số liệu trùng đáp án chuẩn \\
@@ -111,14 +159,12 @@ Mục tiêu của phép đo nhiều quy mô là tìm điểm, nếu có, mà Spa
   \label{tab:effectiveness_tasks}
 \end{table}
 
-\paragraph{Thử nghiệm với người dùng.} Từ 5 đến 8 người tham gia đóng vai các nhóm người dùng và thực hiện các tác vụ ở Bảng~\ref{tab:effectiveness_tasks}. Nhóm ghi lại tỷ lệ hoàn thành đúng, thời gian thực hiện và số lần thao tác sai. Sau phần tác vụ, người tham gia trả lời bảng hỏi SUS gồm 10 câu về khả năng sử dụng~\cite{brooke1996sus}; điểm SUS được diễn giải theo thang tính từ của Bangor và cộng sự~\cite{bangor2009sus}. Người tham gia cũng trả lời một số câu hỏi rút gọn từ khung đánh giá EFLA, khung được xây dựng riêng cho công cụ learning analytics~\cite{scheffel2017efla}. Với số người tham gia nhỏ, các kết quả này chỉ được báo cáo ở dạng thống kê mô tả.
-
-\paragraph{Chất lượng dự báo (BR5).} Mô hình được huấn luyện trên các đợt học năm 2013 và kiểm thử trên các đợt năm 2014. Vì nhãn ``có nguy cơ'' và ``không có nguy cơ'' có tỷ lệ gần nhau nhưng nhóm người dùng chỉ có thể liên hệ một số ít sinh viên mỗi tuần, nhóm báo cáo AUC-ROC, AUC-PR, độ chuẩn xác (\textit{precision}) và recall trên lớp có nguy cơ, cùng recall trong 10\% sinh viên có điểm rủi ro cao nhất. Các chỉ số được tính tại các tuần 1, 2, 4 và 8 để thấy sự đánh đổi giữa dự báo sớm và dự báo chính xác. Mô hình được so với một mô hình cơ sở đơn giản: đánh dấu có nguy cơ những sinh viên không có hoạt động nào trong hai tuần đầu hoặc không nộp bài đánh giá đầu tiên.
+\paragraph{Chất lượng dự báo (BR5).} Mô hình được huấn luyện trên các đợt học năm 2013 và kiểm thử trên các đợt năm 2014. Vì nhãn ``có nguy cơ'' và ``không có nguy cơ'' có tỷ lệ gần nhau nhưng nhóm người dùng chỉ có thể liên hệ một số ít sinh viên mỗi tuần, nhóm báo cáo AUC-ROC, AUC-PR, độ chuẩn xác (\textit{precision}) và recall trên lớp có nguy cơ, cùng recall trong 10\% sinh viên có điểm rủi ro cao nhất. Các chỉ số được tính tại các tuần 1, 2, 4 và 8 để thấy sự đánh đổi giữa dự báo sớm và dự báo chính xác. Mô hình được so với một mô hình cơ sở đơn giản: xếp hạng sinh viên theo tổng lượt nhấp lũy kế đến ngày cắt, sinh viên có ít lượt nhấp hơn có rủi ro cao hơn. Mô hình cơ sở chỉ cho thứ hạng, không có ngưỡng phân loại, nên không có precision và recall trên lớp có nguy cơ.
 
 \subsection{Kết quả đánh giá}
 \label{subsec:eval-results}
 
-Các bảng dưới đây được điền sau khi hệ thống được hiện thực và chạy trên môi trường ở Bảng~\ref{tab:eval_env}.
+Mọi kết quả dưới đây được đo trên môi trường ở Bảng~\ref{tab:eval_env}, theo thứ tự của phương pháp: tính đúng đắn trước, sau đó là hiệu năng của nhánh luồng, nhánh theo lô và truy vấn phục vụ, cuối cùng là hiệu quả khai thác dữ liệu qua application.
 
 \begin{table}[H]
   \centering
@@ -126,44 +172,95 @@ Các bảng dưới đây được điền sau khi hệ thống được hiện 
   \begin{tabular}{@{}lccc@{}}
     \toprule
     \textbf{Kiểm tra} & \textbf{Giải pháp chọn} & \textbf{Phương án A} & \textbf{Phương án B} \\ \midrule
-    C1--C8 & [kết quả] & -- & [kết quả] \\
-    C9 & [kết quả] & [kết quả] & -- \\
-    C10 & -- & [kết quả] & [kết quả] \\
+    C1--C8 & Đạt & -- & Đạt (qua C10) \\
+    C9 & Đạt & -- & -- \\
+    C10 & -- & Đạt & Đạt \\
     \bottomrule
   \end{tabular}
   \caption{Kết quả kiểm tra tính đúng đắn}
   \label{tab:result_correctness}
 \end{table}
 
+Cả mười kiểm tra đều đạt (Bảng~\ref{tab:result_correctness}). Các kiểm tra C1--C8 chạy trên các bảng Bronze, Silver và Gold của giải pháp chọn. Với phương án B, nhóm không chạy lại C1--C8 trên DuckDB mà so sánh từng dòng 22 bảng Silver và Gold của DuckDB với các bảng tương ứng của Spark: cả 22 bảng có cùng số dòng và cùng giá trị, nên các kết quả của C1--C8 cũng đúng với phương án B. Kiểm tra C9 so sánh cảnh báo do nhánh luồng ghi vào Cassandra với cảnh báo tính lại theo lô từ Silver tại các ngày mô phỏng 0, 40 và 60: lần lượt 10.275, 8.678 và 9.509 cảnh báo, không có cảnh báo nào khác nhau. Cảnh báo của job Flink (C10, phương án A) cũng trùng với cùng đáp án ở cả ba ngày. Lần phát lại dùng cho C9 chạy liền một mạch, nên trường hợp dừng và khởi động lại truy vấn Spark giữa chừng chưa được kiểm tra riêng.
+
 \begin{table}[H]
   \centering
   \small
-  \begin{tabular}{@{}lcc@{}}
+  \begin{tabularx}{\linewidth}{@{}ll*{3}{>{\centering\arraybackslash}X}c@{}}
     \toprule
-    \textbf{Đại lượng (nhánh luồng)} & \textbf{Spark Structured Streaming} & \textbf{Flink (phương án A)} \\ \midrule
-    Sustainable throughput (sự kiện/giây) & [kết quả] & [kết quả] \\
-    Event-time latency p50 / p95 / p99 & [kết quả] & [kết quả] \\
-    Processing-time latency p50 / p95 / p99 & [kết quả] & [kết quả] \\
+    \textbf{Nhịp} & \textbf{Hệ thống} & \textbf{Đầu vào (sự kiện/s)} & \textbf{Latency p50 / p95 / p99 (s)} & \textbf{Hệ số góc} & \textbf{Bền vững} \\ \midrule
+    5 & Spark & 10.680 & 34,7 / 44,5 / 47,1 & $-0{,}19$ & Có \\
+      & Flink & 10.693 & 6,5 / 8,6 / 9,9 & $-0{,}03$ & Có \\
+    2 & Spark & 15.206 & 172,8 / 239,8 / 240,2 & $-1{,}90$ & Không \\
+      & Flink & 26.680 & 117,5 / 148,6 / 149,6 & $1{,}96$ & Không \\
+    1 & Spark & 36.963 & 118,8 / 121,1 / 121,3 & $1{,}15$ & Không \\
+      & Flink & 48.357 & 157,9 / 207,2 / 211,1 & $2{,}82$ & Không \\
+    0,5 & Spark & 38.751 & 127,3 / 130,8 / 131,1 & $1{,}14$ & Không \\
+        & Flink & 56.989 & 165,7 / 217,4 / 221,4 & $2{,}90$ & Không \\
     \bottomrule
-  \end{tabular}
-  \caption{Kết quả hiệu năng nhánh luồng}
+  \end{tabularx}
+  \caption{Hiệu năng nhánh luồng theo nhịp phát lại (giây mỗi ngày mô phỏng), ngày $-25$ đến 60; hệ số góc tính bằng giây mỗi ngày}
   \label{tab:result_streaming}
 \end{table}
 
 \begin{table}[H]
   \centering
   \small
-  \begin{tabular}{@{}lcc@{}}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X*{2}{>{\centering\arraybackslash}p{3.8cm}}@{}}
     \toprule
-    \textbf{Quy mô dữ liệu (nhánh lô)} & \textbf{Spark + Delta Lake (giây)} & \textbf{DuckDB, phương án B (giây)} \\ \midrule
-    10\% / 25\% / 50\% & [kết quả] & [kết quả] \\
-    100\% & [kết quả] & [kết quả] \\
-    2$\times$ / 4$\times$ / 8$\times$ & [kết quả] & [kết quả] \\
+    \textbf{Đại lượng (nhánh luồng)} & \textbf{Spark Structured Streaming} & \textbf{Flink (phương án A)} \\ \midrule
+    Sustainable throughput (sự kiện/giây) & từ 10.680 đến dưới 15.206 & từ 10.693 đến dưới 14.900 \\
+    Thông lượng xử lý khi quá tải (sự kiện/giây) & khoảng 18.700 & khoảng 14.900 \\
+    Event-time latency p50 / p95 ở nhịp demo (giây) & 34,7 / 44,5 & 6,5 / 8,6 \\
     \bottomrule
-  \end{tabular}
-  \caption{Kết quả hiệu năng nhánh theo lô}
+  \end{tabularx}
+  \caption{Tóm tắt hiệu năng nhánh luồng}
+  \label{tab:result_streaming_summary}
+\end{table}
+
+Ở nhịp demo 5 giây mỗi ngày, cả hai hệ thống đều bền vững: latency không tăng theo thời gian. Flink ghi xong cảnh báo của một ngày sau khoảng 6,5 giây (phân vị 50), nhanh hơn khoảng năm lần so với 34,7 giây của Spark. Chênh lệch này đến từ mô hình xử lý. Flink xử lý từng sự kiện ngay khi đến và tính cảnh báo của một lớp ngay khi nhận đủ sự kiện của ngày. Spark gom sự kiện thành micro-batch; mỗi lô mất 30 đến 50 giây vì phải ghi nhật ký sự kiện vào Delta Lake, cập nhật hoạt động theo ngày và trạng thái nộp bài vào Cassandra rồi mới tính cảnh báo, và một lô thường chứa vài ngày mô phỏng. Latency của Spark vì vậy xấp xỉ thời gian của một lô. Cả hai mức latency đều đạt ngưỡng 60 giây của BR1.
+
+Ở các nhịp nhanh hơn, cả hai hệ thống đều bị tụt lại sau luồng sự kiện. Ở nhịp 1 và 0,5 giây, chính replay producer (một tiến trình Python) không gửi kịp nên tốc độ đầu vào thực tế thấp hơn danh nghĩa; ở các lần chạy của Spark, producer còn chia CPU với job Spark nên gửi chậm hơn nữa. Để so sánh khả năng xử lý khi quá tải, nhóm chia tổng số sự kiện cho khoảng thời gian từ sự kiện đầu tiên đến lúc cảnh báo của ngày 60 được ghi. Spark xử lý được khoảng 18.700 sự kiện mỗi giây, Flink khoảng 14.900 sự kiện mỗi giây. Khi quá tải, Spark tự gom phần tồn đọng vào các lô lớn hơn và chi phí cố định của mỗi lô được chia cho nhiều sự kiện hơn, còn job PyFlink phải chuyển từng sự kiện giữa JVM và tiến trình Python. Sustainable throughput của cả hai nằm giữa khoảng 10.700 và 15.000 sự kiện mỗi giây, tức giữa nhịp 5 giây và thông lượng tối đa của mỗi hệ thống; nhóm không đo thêm các nhịp ở giữa để xác định chính xác hơn. Kết quả phù hợp với nhận định ở Mục~\ref{subsec:alternatives}: Flink có latency thấp hơn, nhưng với cảnh báo theo ngày, latency khoảng 35 giây của Spark vẫn đủ cho BR1, và Spark cho phép dùng chung một API và các hàm làm sạch với nhánh theo lô.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X*{3}{>{\raggedleft\arraybackslash}p{2.8cm}}@{}}
+    \toprule
+    \textbf{Quy mô dữ liệu (nhánh lô)} & \textbf{Spark + Delta Lake (giây)} & \textbf{DuckDB, phương án B (giây)} & \textbf{Spark / DuckDB} \\ \midrule
+    10\% & 108,5 & 3,5 & 30,7 \\
+    25\% & 127,3 & 8,6 & 14,8 \\
+    50\% & 150,8 & 14,6 & 10,3 \\
+    100\%, lần chạy đầu & 204,8 & 31,2 & 6,6 \\
+    100\%, trung bình lần 2--3 & 166,3 & 37,3 & 4,5 \\
+    2$\times$, bộ nhớ 2 GB & hết bộ nhớ & hết bộ nhớ & -- \\
+    2$\times$, bộ nhớ 6 GB & 242,8 & 48,7 & 5,0 \\
+    4$\times$, bộ nhớ 6 GB & 301,9 & 107,7 & 2,8 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Thời gian chạy Bronze, Silver và Gold theo quy mô dữ liệu, 16 thread}
   \label{tab:result_batch}
 \end{table}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    \textbf{Thread} & \textbf{1} & \textbf{2} & \textbf{4} & \textbf{8} & \textbf{16} \\ \midrule
+    Spark + Delta Lake (giây) & 339,7 & 266,3 & 214,1 & 192,5 & 166,3 \\
+    Speedup của Spark & 1,00 & 1,28 & 1,59 & 1,76 & 2,04 \\
+    DuckDB (giây) & 65,9 & 51,0 & 34,7 & 30,7 & 37,3 \\
+    Speedup của DuckDB & 1,00 & 1,29 & 1,90 & 2,15 & 1,77 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Thời gian chạy và speedup theo số thread ở quy mô 100\%, bộ nhớ 2 GB}
+  \label{tab:result_speedup}
+\end{table}
+
+DuckDB nhanh hơn Spark ở mọi quy mô đã đo, như nhóm dự kiến ở Mục~\ref{subsec:alternatives}. Ở quy mô 100\%, DuckDB cần khoảng 37 giây cho cả ba tầng, Spark cần khoảng 166 giây. Phần lớn chênh lệch ở quy mô nhỏ là chi phí cố định của Spark: lập kế hoạch và điều phối từng tác vụ, ghi nhật ký giao dịch của Delta Lake cho 29 bảng, và đếm lại số dòng sau mỗi lần ghi. Vì vậy ở quy mô 10\%, Spark vẫn cần 108,5 giây trong khi DuckDB chỉ cần 3,5 giây. Khi dữ liệu tăng, tỷ lệ giữa hai hệ thống giảm từ 30,7 lần xuống 2,8 lần ở quy mô 4$\times$. Tuy nhiên, từ 2$\times$ lên 4$\times$, cả hai hệ thống đều chậm thêm khoảng 59 giây, nên khoảng cách tuyệt đối giữa hai hệ thống giữ ở khoảng 190 giây. Trong phạm vi đo trên một máy, nhóm không tìm thấy điểm mà Spark nhanh hơn DuckDB. Kết quả này phù hợp với nhận xét của McSherry và cộng sự rằng một hệ thống phân tán cần nhiều tài nguyên mới vượt được một chương trình tốt chạy trên một luồng~\cite{mcsherry2015cost}: lợi thế của Spark là chạy được trên nhiều máy, điều mà môi trường đo một máy không thể hiện.
+
+Với giới hạn bộ nhớ 2 GB, cả hai hệ thống đều không chạy được quy mô 2$\times$: Spark hết heap ở tầng Gold, nhiều khả năng ở các phép tính phân vị chính xác, vốn giữ toàn bộ giá trị của mỗi nhóm trong bộ nhớ khi 16 tác vụ chạy song song; DuckDB báo lỗi không cấp phát được khối nhớ trong giới hạn. Với 6 GB, cả hai chạy xong quy mô 4$\times$ (42,6 triệu dòng tương tác). Về mức song song, cả hai hệ thống chỉ tăng tốc khoảng 2 lần khi đi từ 1 lên 16 thread (Bảng~\ref{tab:result_speedup}). Máy đo chỉ có 8 nhân vật lý, và phần lớn thời gian là đọc, ghi tệp và trao đổi dữ liệu giữa các bước. DuckDB chậm hơn ở 16 thread so với 8 thread, có thể vì 16 thread chia nhau cùng giới hạn 2 GB. Thời gian của cùng một cấu hình cũng dao động: ba lần chạy Spark ở quy mô 100\% mất từ 146 đến 205 giây, một phần do máy đo là máy tính xách tay có xung nhịp thay đổi theo nhiệt độ.
 
 \begin{table}[H]
   \centering
@@ -171,12 +268,51 @@ Các bảng dưới đây được điền sau khi hệ thống được hiện 
   \begin{tabular}{@{}lcccc@{}}
     \toprule
     \textbf{Mô hình} & \textbf{AUC-ROC} & \textbf{AUC-PR} & \textbf{Recall lớp có nguy cơ} & \textbf{Recall top 10\%} \\ \midrule
-    Mô hình cơ sở & [kết quả] & [kết quả] & [kết quả] & [kết quả] \\
-    Mô hình BR5 & [kết quả] & [kết quả] & [kết quả] & [kết quả] \\
+    Mô hình cơ sở & 0,670 & 0,605 & -- & 0,166 \\
+    Mô hình BR5 & 0,744 & 0,666 & 0,637 & 0,175 \\
     \bottomrule
   \end{tabular}
   \caption{Kết quả mô hình dự báo rủi ro tại tuần 4 trên các đợt học năm 2014}
   \label{tab:result_model}
 \end{table}
 
-% TODO: bảng kết quả kiểm thử theo yêu cầu, thời gian phản hồi truy vấn, điểm SUS và EFLA sau khi thử nghiệm với người dùng.
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xlrrrr@{}}
+    \toprule
+    \textbf{Truy vấn} & \textbf{Nguồn qua API} & \multicolumn{2}{c}{\textbf{API qua HTTP}} & \multicolumn{2}{c}{\textbf{SQL Gold, p50 (ms)}} \\
+     & & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{Spark Thrift} & \textbf{DuckDB} \\ \midrule
+    BR1 cảnh báo, trang 50 dòng & Cassandra & 12,5 & 16,7 & -- & -- \\
+    BR2 trạng thái nộp bài & Cassandra & 20,8 & 39,2 & -- & -- \\
+    BR5 điểm rủi ro, 20 dòng & Cassandra & 13,0 & 16,4 & -- & -- \\
+    BR3 tiến độ sinh viên & Spark Thrift & 800,2 & 2.356,0 & 662,0 & 3,5 \\
+    BR4 học liệu ít dùng & Spark Thrift & 230,8 & 559,4 & 209,4 & 1,7 \\
+    BR6 kết quả theo IMD & Spark Thrift & 524,5 & 1.475,7 & 469,9 & 11,9 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Thời gian phản hồi của các truy vấn phục vụ, lớp FFF 2014J, 100 lần gọi sau 5 lần khởi động}
+  \label{tab:result_serving}
+\end{table}
+
+Các truy vấn theo khóa trên Cassandra trả lời trong khoảng 13 đến 21 mili giây (phân vị 50) và dưới 40 mili giây ở phân vị 95, kể cả thời gian của API và HTTP (Bảng~\ref{tab:result_serving}). Đây là lý do BR1, BR2 và BR5 được phục vụ từ Cassandra: màn hình BR1 tải lại sau mỗi 3 giây và mỗi lần chỉ đọc một phân vùng. Các truy vấn phân tích qua Spark Thrift Server chậm hơn khoảng 10 đến 60 lần, từ 0,2 đến 0,8 giây ở phân vị 50 và đến 2,4 giây ở phân vị 95 với BR3. Phần lớn thời gian này là chi phí cố định của Spark cho mỗi truy vấn: lập kế hoạch, đọc nhật ký giao dịch của Delta Lake và điều phối các tác vụ, trong khi mỗi truy vấn chỉ trả về từ 5 đến vài chục dòng. Thời gian của API chỉ lớn hơn thời gian SQL khoảng 20 đến 140 mili giây, nên gần như toàn bộ thời gian phản hồi nằm ở Spark. Chạy cùng câu SQL trên DuckDB (phương án B) chỉ mất 1,7 đến 11,9 mili giây, nhanh hơn Spark Thrift từ 40 đến gần 190 lần, với cùng số dòng kết quả. Kết quả này cùng chiều với Bảng~\ref{tab:result_batch}: ở quy mô OULAD, chi phí cố định của Spark chiếm phần lớn thời gian. Các màn hình phân tích chỉ gửi truy vấn khi người dùng mở màn hình hoặc đổi bộ lọc, không tự tải lại như BR1, nên mức thời gian này đủ cho buổi demo; nếu số người dùng đồng thời tăng, các bảng Gold nhỏ nên được phục vụ từ một hệ thống truy vấn nhẹ hơn hoặc lưu đệm ở API.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X c@{}}
+    \toprule
+    \textbf{BR} & \textbf{Đáp án chuẩn (SQL trên Silver) và kết quả của application} & \textbf{Kết quả} \\ \midrule
+    BR1 & Ngày 40: 160 sinh viên không hoạt động từ $N$ ngày trở lên trong đáp án chuẩn và trên application, 0 sinh viên khác nhau; latency phân vị 95 ở nhịp demo là 44,5 giây (Bảng~\ref{tab:result_streaming}), dưới ngưỡng 60 giây & Đạt \\
+    BR2 & Bài TMA đầu tiên (mã 34899, hạn nộp ngày 24): 125 sinh viên chưa nộp trong đáp án chuẩn và trên application, 0 sinh viên khác nhau & Đạt \\
+    BR3 & Sinh viên 31296 ở tuần 4: 53 lượt nhấp lũy kế, trung vị của lớp 566; application hiển thị đúng hai giá trị này & Đạt \\
+    BR4 & Năm học liệu ít được dùng nhất (883074, 1072239, 1072240, 882896, 882902) trùng đáp án chuẩn, đúng thứ tự & Đạt \\
+    BR5 & Tuần 4: AUC-ROC 0,744 so với 0,670, AUC-PR 0,666 so với 0,605, recall top 10\% 0,175 so với 0,166 của mô hình cơ sở & Đạt \\
+    BR6 & Tỷ lệ rút học phần 37,18\% ở nhóm IMD 0--10\% và 25,87\% ở nhóm 90--100\%, trùng đáp án chuẩn (sai lệch dưới $10^{-9}$) & Đạt \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Kết quả kiểm thử theo yêu cầu, lớp FFF 2014J}
+  \label{tab:result_tasks}
+\end{table}
+
+Cả sáu yêu cầu nghiệp vụ đều đạt tác vụ kiểm thử (Bảng~\ref{tab:result_tasks}). Chương trình kiểm thử đọc câu trả lời của application qua chính API mà trình duyệt gọi, và đáp án chuẩn được tính bằng SQL riêng trên Silver, không dùng lại các hàm quy tắc nghiệp vụ hay các bảng Gold, nên một lỗi trong đường ống sẽ làm hai bên khác nhau. Lần chạy đầu cho thấy một điểm cần chú ý khi viết đáp án chuẩn: với BR6, câu SQL tính trung bình trên hằng số thập phân \texttt{1.0} nên Spark trả kiểu \texttt{DECIMAL} chỉ giữ 5 chữ số thập phân, lệch với giá trị kiểu \texttt{DOUBLE} của application ở chữ số thứ sáu. Sau khi sửa đáp án chuẩn sang kiểu \texttt{DOUBLE}, hai giá trị trùng nhau. Ở BR1, application hiển thị 529 sinh viên bị cảnh báo tại ngày 40 (Hình~\ref{fig:app-br1}); tác vụ kiểm thử chỉ so 160 sinh viên bị cảnh báo vì không hoạt động, còn các sinh viên bị cảnh báo vì lượt nhấp 7 ngày thấp được kiểm tra qua C9. Ở BR5, mô hình tốt hơn mô hình cơ sở ở cả ba chỉ số, nhưng recall top 10\% chỉ hơn 0,009, tức ở tuần 4 phần lớn lợi ích của mô hình nằm ở thứ hạng tổng thể hơn là ở nhóm đầu danh sách.

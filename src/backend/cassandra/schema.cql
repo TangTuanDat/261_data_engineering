@@ -62,3 +62,18 @@ CREATE TABLE IF NOT EXISTS oulad.sim_clock (
   sim_day             int,
   updated_at          timestamp
 );
+
+-- BR1 alerts from the Flink job (phương án A of the streaming benchmark, oulad.flink).
+-- Same layout as alerts_by_module, so check C10 compares the two directly.
+CREATE TABLE IF NOT EXISTS oulad.alerts_by_module_flink (
+  code_module         text,
+  code_presentation   text,
+  sim_day             int,
+  id_student          int,
+  days_inactive       int,
+  clicks_7d           int,
+  module_median_7d    double,
+  reason              text,
+  updated_at          timestamp,
+  PRIMARY KEY ((code_module, code_presentation), sim_day, id_student)
+) WITH CLUSTERING ORDER BY (sim_day DESC, id_student ASC);

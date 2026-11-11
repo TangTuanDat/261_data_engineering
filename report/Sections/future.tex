@@ -9,8 +9,11 @@ Khảo sát trực tiếp trên bộ dữ liệu cho thấy nhiều vấn đề 
 
 Giải pháp đề xuất gồm nhánh luồng (Kafka và Spark Structured Streaming, phục vụ qua Cassandra) cho cảnh báo theo ngày và nhánh theo lô (Spark trên Delta Lake với ba tầng Bronze, Silver, Gold và star schema) cho phân tích. Hai nhánh dùng chung một API và một bộ hàm làm sạch. Giải pháp được so sánh với hai phương án thay thế: Flink cho nhánh luồng và DuckDB trên một máy cho nhánh theo lô. Phương pháp đánh giá gồm mười kiểm tra tính đúng đắn, các phép đo hiệu năng theo định nghĩa chuẩn cho hệ xử lý luồng và theo nhiều quy mô dữ liệu, và các tác vụ kiểm thử có đáp án chuẩn cho từng yêu cầu nghiệp vụ.
 
-% TODO: bổ sung sau khi có kết quả đánh giá.
-[Kết quả kiểm tra tính đúng đắn.] [Kết quả so sánh hiệu năng giữa giải pháp đã chọn và các phương án thay thế.] [Kết quả kiểm thử các yêu cầu nghiệp vụ trên application.]
+Cả mười kiểm tra tính đúng đắn đều đạt: đường ống bảo toàn số dòng và tổng lượt nhấp qua các tầng, áp dụng đúng các quy tắc làm sạch và nộp bài, không có data leakage trong tập đặc trưng, và cảnh báo của nhánh luồng trùng với cảnh báo tính lại theo lô. Hai phương án thay thế cho ra cùng kết quả với giải pháp chọn: 22 bảng Silver và Gold của DuckDB trùng từng dòng với bảng của Spark, và cảnh báo của Flink trùng với cùng đáp án ở các ngày được kiểm tra.
+
+Về hiệu năng, kết quả cho thấy giải pháp chọn đủ cho các yêu cầu nghiệp vụ nhưng không phải nhanh nhất trên một máy. Ở nhịp demo, nhánh luồng Spark ghi cảnh báo của một ngày sau khoảng 35 giây (phân vị 50), trong ngưỡng 60 giây của BR1; Flink chỉ cần khoảng 6,5 giây nhưng xử lý được ít sự kiện hơn khi quá tải. Với nhánh theo lô, DuckDB nhanh hơn Spark ở mọi quy mô đã đo, từ 30,7 lần ở quy mô 10\% xuống 2,8 lần ở quy mô 4$\times$, và nhanh hơn Spark Thrift Server từ 40 đến gần 190 lần ở các truy vấn phân tích của application. Chênh lệch chủ yếu là chi phí cố định của Spark và giảm dần khi dữ liệu tăng; lợi thế của Spark là mở rộng ra nhiều máy và dùng chung một engine cho cả hai nhánh, điều mà phép đo trên một máy chưa thể hiện được. Các truy vấn theo khóa trên Cassandra trả lời dưới 40 mili giây ở phân vị 95.
+
+Cả sáu yêu cầu nghiệp vụ đều đạt tác vụ kiểm thử: số liệu mà application hiển thị cho mỗi nhóm người dùng trùng với đáp án chuẩn tính độc lập trên tầng Silver, và mô hình dự báo rủi ro ở tuần 4 tốt hơn mô hình cơ sở ở cả AUC-ROC, AUC-PR và recall top 10\%.
 
 \subsection{Hạn chế}
 
@@ -20,15 +23,16 @@ Giải pháp đề xuất gồm nhánh luồng (Kafka và Spark Structured Strea
     \item \textbf{Thời điểm có điểm số:} feature snapshot giả định điểm được biết ngay khi sinh viên nộp bài, nên chất lượng dự báo có thể cao hơn khi vận hành thật.
     \item \textbf{Phạm vi dữ liệu:} OULAD chỉ gồm bảy học phần trong hai năm 2013--2014 của một trường. Các thuộc tính như độ tuổi và chỉ số IMD đã bị gộp thành khoảng để ẩn danh, làm giảm độ chi tiết của phân tích công bằng.
     \item \textbf{Môi trường đo:} mọi phép đo chạy trên một máy tính cá nhân, nên kết quả hiệu năng không phản ánh hành vi của hệ thống trên cụm nhiều máy.
-    \item \textbf{Đánh giá với người dùng:} người tham gia đóng vai giảng viên, sinh viên và cán bộ quản lý, không phải người dùng thật, và đề tài không đo được tác động của hệ thống lên kết quả học tập.
+    \item \textbf{Đánh giá với người dùng:} application chưa được thử nghiệm với người dùng, nên đề tài chưa đo được khả năng sử dụng của giao diện và tác động của hệ thống lên kết quả học tập.
 \end{itemize}
 
 \subsection{Hướng phát triển}
 
 \begin{itemize}
+    \item Thử nghiệm application với giảng viên và sinh viên: đo tỷ lệ hoàn thành tác vụ, thời gian thực hiện và khả năng sử dụng bằng một bảng hỏi chuẩn.
     \item Bổ sung dữ liệu phân công giảng viên để tạo danh sách cảnh báo theo từng giảng viên.
-    \item Tự động theo dõi các chỉ số chất lượng dữ liệu qua từng lần chạy và cảnh báo khi một chỉ số thay đổi bất thường, như cách Deequ phát hiện bất thường trên lịch sử chỉ số chất lượng~\cite{schelter2018deequ}.
-    \item Xử lý trường hợp học phần mới chưa có dữ liệu lịch sử để huấn luyện mô hình, theo hướng của Ouroboros: học từ những bài nộp đầu tiên của chính đợt học đang diễn ra~\cite{hlosta2017ouroboros}.
+    \item Tự động theo dõi các chỉ số chất lượng dữ liệu qua từng lần chạy và cảnh báo khi một chỉ số thay đổi bất thường.
+    \item Xử lý trường hợp học phần mới chưa có dữ liệu lịch sử để huấn luyện mô hình. Một hướng là học từ những bài nộp đầu tiên của chính đợt học đang diễn ra.
     \item Đánh giá mức độ công bằng của mô hình dự báo giữa các nhóm sinh viên theo chỉ số IMD, khuyết tật và độ tuổi.
     \item Chạy đường ống trên cụm nhiều máy với dữ liệu nhân bản lớn hơn để kiểm chứng khả năng mở rộng (\textit{scalability}) của giải pháp.
 \end{itemize}

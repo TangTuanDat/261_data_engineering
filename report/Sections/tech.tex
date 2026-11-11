@@ -7,7 +7,7 @@ Chương này giới thiệu năm công nghệ trong kiến trúc ở Chương~\
 
 \subsubsection{Định nghĩa}
 
-Apache Kafka là nền tảng truyền sự kiện phân tán, ban đầu được LinkedIn phát triển để thu thập và phân phối nhật ký hoạt động với khối lượng lớn~\cite{kreps2011kafka}. Kafka lưu sự kiện dưới dạng nhật ký chỉ ghi nối thêm (\textit{append-only log}) trên đĩa, cho phép nhiều hệ thống đọc cùng một luồng dữ liệu ở tốc độ riêng và đọc lại từ một vị trí bất kỳ.
+Apache Kafka là nền tảng truyền sự kiện phân tán, dùng để ghi, lưu trữ bền vững và phân phối các luồng sự kiện với khối lượng lớn~\cite{kafka_docs}. Kafka lưu sự kiện dưới dạng nhật ký chỉ ghi nối thêm (\textit{append-only log}) trên đĩa, cho phép nhiều hệ thống đọc cùng một luồng dữ liệu ở tốc độ riêng và đọc lại từ một vị trí bất kỳ.
 Hình~\ref{fig:kafka} minh họa các thành phần chính của Kafka: producer ghi sự kiện vào các topic được chia thành partition, cụm broker lưu và phục vụ dữ liệu, bộ điều khiển KRaft điều phối cụm, và consumer group đọc sự kiện.
 
 \begin{figure}[H]
@@ -57,7 +57,7 @@ for day in range(-25, 270):
 
 \subsubsection{Định nghĩa}
 
-Apache Spark là bộ máy xử lý dữ liệu phân tán, cung cấp một mô hình lập trình thống nhất cho truy vấn SQL, xử lý luồng, học máy và xử lý đồ thị~\cite{zaharia2016spark}. Spark Structured Streaming là thành phần xử lý luồng của Spark, cho phép viết truy vấn trên luồng bằng cùng API DataFrame và SQL như với dữ liệu tĩnh~\cite{armbrust2018structured}.
+Apache Spark là bộ máy xử lý dữ liệu phân tán, cung cấp một mô hình lập trình thống nhất cho truy vấn SQL, xử lý luồng, học máy và xử lý đồ thị~\cite{spark_docs}. Spark Structured Streaming là thành phần xử lý luồng của Spark, cho phép viết truy vấn trên luồng bằng cùng API DataFrame và SQL như với dữ liệu tĩnh~\cite{spark_docs}.
 Hình~\ref{fig:spark} mô tả kiến trúc thực thi của Spark: application tạo một Spark Session trên driver, cluster manager cấp tài nguyên, và driver chia công việc thành các tác vụ chạy trên các executor.
 
 \begin{figure}[H]
@@ -72,18 +72,18 @@ Hình~\ref{fig:spark} mô tả kiến trúc thực thi của Spark: application 
 \begin{itemize}
     \item \textbf{Driver và executor:} chương trình driver phân tích truy vấn, lập kế hoạch thực thi và chia công việc thành các tác vụ (\textit{task}); các executor chạy tác vụ song song trên từng phân vùng dữ liệu.
     \item \textbf{Lazy evaluation và tối ưu truy vấn:} Spark dùng cơ chế đánh giá lười (\textit{lazy evaluation}): các phép biến đổi trên DataFrame chỉ được ghi lại thành kế hoạch. Khi có một hành động như ghi kết quả, bộ tối ưu Catalyst sắp xếp lại kế hoạch, đẩy điều kiện lọc xuống nguồn dữ liệu và chọn chiến lược nối.
-    \item \textbf{Luồng như một bảng không giới hạn:} Structured Streaming coi luồng dữ liệu là một bảng liên tục được thêm dòng. Truy vấn trên luồng được chạy lặp lại theo các micro-batch, mỗi lô xử lý phần dữ liệu mới đến~\cite{armbrust2018structured}.
-    \item \textbf{Event time và watermark:} phép gom theo cửa sổ dựa trên event time trong dữ liệu. Watermark quy định Spark chờ dữ liệu đến muộn trong bao lâu: với một cửa sổ kết thúc tại thời điểm $T$, trạng thái được giữ cho đến khi event time lớn nhất đã thấy trừ đi ngưỡng trễ vượt quá $T$~\cite{spark_ss_guide}.
+    \item \textbf{Luồng như một bảng không giới hạn:} Structured Streaming coi luồng dữ liệu là một bảng liên tục được thêm dòng. Truy vấn trên luồng được chạy lặp lại theo các micro-batch, mỗi lô xử lý phần dữ liệu mới đến~\cite{spark_docs}.
+    \item \textbf{Event time và watermark:} phép gom theo cửa sổ dựa trên event time trong dữ liệu. Watermark quy định Spark chờ dữ liệu đến muộn trong bao lâu: với một cửa sổ kết thúc tại thời điểm $T$, trạng thái được giữ cho đến khi event time lớn nhất đã thấy trừ đi ngưỡng trễ vượt quá $T$~\cite{spark_docs}.
     \item \textbf{Checkpoint:} offset đã đọc và trạng thái của các phép gom được lưu vào thư mục checkpoint, nên truy vấn tiếp tục đúng chỗ sau khi khởi động lại.
-    \item \textbf{Đích ghi:} kết quả được ghi ra tệp, Kafka hoặc qua \texttt{foreachBatch}. \texttt{foreachBatch} cho phép dùng bất kỳ bộ ghi theo lô nào trên mỗi micro-batch nhưng mặc định chỉ đảm bảo ghi at-least-once~\cite{spark_ss_guide}.
+    \item \textbf{Đích ghi:} kết quả được ghi ra tệp, Kafka hoặc qua \texttt{foreachBatch}. \texttt{foreachBatch} cho phép dùng bất kỳ bộ ghi theo lô nào trên mỗi micro-batch nhưng mặc định chỉ đảm bảo ghi at-least-once~\cite{spark_docs}.
 \end{itemize}
 
 \subsubsection{Điểm nổi bật}
 
 \begin{itemize}
     \item Một API cho cả xử lý theo lô và theo luồng, nên logic làm sạch và tính toán chỉ cần viết một lần.
-    \item Chế độ micro-batch mặc định đảm bảo xử lý exactly-once bên trong Spark, với latency tốt nhất khoảng 100 ms~\cite{spark_ss_guide}.
-    \item Có trình kết nối với Kafka, Delta Lake và Cassandra~\cite{spark_cassandra_connector}.
+    \item Chế độ micro-batch mặc định đảm bảo xử lý exactly-once bên trong Spark, với latency tốt nhất khoảng 100 ms~\cite{spark_docs}.
+    \item Có trình kết nối với Kafka, Delta Lake và Cassandra~\cite{spark_docs,delta_docs}.
     \item Chạy được ở chế độ cục bộ trên một máy và trên cụm nhiều máy mà không cần sửa mã.
 \end{itemize}
 
@@ -133,7 +133,7 @@ GROUP BY e.student_key, w.week;
 
 \subsubsection{Định nghĩa}
 
-Delta Lake là định dạng bảng mã nguồn mở xây dựng trên tệp Parquet, bổ sung ACID transaction cho dữ liệu lưu trên hệ thống tệp hoặc kho đối tượng~\cite{armbrust2020delta}. Hive Metastore là dịch vụ lưu siêu dữ liệu của bảng (tên, lược đồ, vị trí lưu trữ, phân vùng), ra đời cùng Apache Hive~\cite{thusoo2009hive} và hiện được Spark và nhiều bộ máy truy vấn khác dùng làm catalog bảng.
+Delta Lake là định dạng bảng mã nguồn mở xây dựng trên tệp Parquet, bổ sung ACID transaction cho dữ liệu lưu trên hệ thống tệp hoặc kho đối tượng~\cite{delta_docs}. Hive Metastore là dịch vụ lưu siêu dữ liệu của bảng (tên, lược đồ, vị trí lưu trữ, phân vùng), vốn là một thành phần của Apache Hive; từ Hive 3.0, Metastore được phát hành thành gói riêng, chạy được độc lập với phần còn lại của Hive và được các bộ máy truy vấn khác, trong đó có Spark, dùng làm catalog bảng~\cite{hive_docs}.
 Hình~\ref{fig:delta-hive} cho thấy một bảng Delta gồm hai phần: các tệp Parquet chứa dữ liệu và thư mục \texttt{\_delta\_log} ghi lại lịch sử thay đổi của bảng.
 
 \begin{figure}[H]
@@ -158,7 +158,7 @@ Hình~\ref{fig:delta-hive} cho thấy một bảng Delta gồm hai phần: các 
 \subsubsection{Cơ chế hoạt động}
 
 \begin{itemize}
-    \item \textbf{Nhật ký giao dịch (\textit{transaction log}):} mỗi bảng Delta có thư mục \texttt{\_delta\_log} chứa các tệp mô tả lần lượt từng phiên bản của bảng: tệp Parquet nào được thêm, tệp nào bị loại. Một lần ghi chỉ có hiệu lực khi tệp mô tả của nó được tạo thành công, nên người đọc không bao giờ thấy dữ liệu ghi dở~\cite{armbrust2020delta}.
+    \item \textbf{Nhật ký giao dịch (\textit{transaction log}):} mỗi bảng Delta có thư mục \texttt{\_delta\_log} chứa các tệp mô tả lần lượt từng phiên bản của bảng: tệp Parquet nào được thêm, tệp nào bị loại. Một lần ghi chỉ có hiệu lực khi tệp mô tả của nó được tạo thành công, nên người đọc luôn thấy một snapshot nhất quán của bảng, kể cả khi đang có lần ghi khác~\cite{delta_docs}.
     \item \textbf{Cập nhật và hợp nhất:} lệnh \texttt{MERGE INTO} cập nhật dòng đã có và chèn dòng mới trong một transaction~\cite{delta_docs}.
     \item \textbf{Truy vấn phiên bản cũ (\textit{time travel}):} vì mọi phiên bản được ghi trong nhật ký, có thể đọc lại bảng tại một phiên bản hoặc thời điểm trước đó~\cite{delta_docs}.
     \item \textbf{Kiểm soát lược đồ:} lần ghi có cột hoặc kiểu dữ liệu không khớp lược đồ của bảng bị từ chối.
@@ -217,7 +217,7 @@ Hive Metastore phải dùng phiên bản mà bộ thư viện Hive tích hợp t
 
 \subsubsection{Định nghĩa}
 
-Apache Cassandra là cơ sở dữ liệu phân tán dạng cột rộng (\textit{wide-column}), được Facebook phát triển để lưu dữ liệu lớn trên nhiều máy chủ thông thường mà không có điểm lỗi đơn lẻ~\cite{lakshman2010cassandra}.
+Apache Cassandra là cơ sở dữ liệu phân tán dạng cột rộng (\textit{wide-column}), được thiết kế ban đầu tại Facebook để lưu dữ liệu lớn trên nhiều máy chủ thông thường~\cite{cassandra_docs}.
 Một cụm Cassandra gồm các nút ngang hàng xếp trên một vòng (Hình~\ref{fig:cassandra}); mỗi nút là một bản cài đặt độc lập và các nút trao đổi thông tin trực tiếp với nhau.
 
 \begin{figure}[H]
@@ -230,11 +230,11 @@ Một cụm Cassandra gồm các nút ngang hàng xếp trên một vòng (Hình
 \subsubsection{Cơ chế hoạt động}
 
 \begin{itemize}
-    \item \textbf{Băm nhất quán (\textit{consistent hashing}):} các nút xếp thành một vòng. Partition key của mỗi dòng được băm để quyết định nút nào lưu dòng đó; dữ liệu được nhân bản sang một số nút kế tiếp trên vòng~\cite{lakshman2010cassandra}.
+    \item \textbf{Băm nhất quán (\textit{consistent hashing}):} các nút xếp thành một vòng. Partition key của mỗi dòng được băm để quyết định nút nào lưu dòng đó; dữ liệu được nhân bản sang một số nút kế tiếp trên vòng~\cite{cassandra_docs}.
     \item \textbf{Không có nút chủ:} mọi nút đều nhận đọc và ghi. Mức nhất quán được chọn cho từng truy vấn, ví dụ chỉ cần một bản sao hoặc đa số bản sao xác nhận.
-    \item \textbf{Giao tiếp lan truyền ngang hàng (\textit{gossip}):} mỗi giây, mỗi nút chọn ngẫu nhiên một nút khác để trao đổi trạng thái của chính nó và của các nút mà nó biết, gồm nhịp tim (\textit{heartbeat}), danh sách thành viên, token sở hữu trên vòng và phiên bản lược đồ~\cite{cassandra_dynamo}. Nhờ vậy cụm không cần nút trung tâm để quản lý thành viên, và nút mới chỉ cần liên lạc với một nút đã có để gia nhập. Dựa trên nhịp tim nhận được, bộ phát hiện lỗi (\textit{failure detector}) trên từng nút quyết định một nút khác còn hoạt động hay không~\cite{hayashibara2004phi}. Khi một nút bị coi là lỗi, yêu cầu đọc được chuyển sang bản sao khác và lệnh ghi dành cho nút đó được lưu tạm rồi gửi lại khi nút hoạt động trở lại (\textit{hinted handoff})~\cite{cassandra_dynamo}.
+    \item \textbf{Giao tiếp lan truyền ngang hàng (\textit{gossip}):} mỗi giây, mỗi nút chọn ngẫu nhiên một nút khác để trao đổi trạng thái của chính nó và của các nút mà nó biết, gồm nhịp tim (\textit{heartbeat}), danh sách thành viên, token sở hữu trên vòng và phiên bản lược đồ~\cite{cassandra_docs}. Nhờ vậy cụm không cần nút trung tâm để quản lý thành viên, và nút mới chỉ cần liên lạc với một nút đã có để gia nhập. Dựa trên nhịp tim nhận được, bộ phát hiện lỗi (\textit{failure detector}) trên từng nút quyết định một nút khác còn hoạt động hay không~\cite{cassandra_docs}. Khi một nút bị coi là lỗi, yêu cầu đọc được chuyển sang bản sao khác và lệnh ghi dành cho nút đó được lưu tạm rồi gửi lại khi nút hoạt động trở lại (\textit{hinted handoff})~\cite{cassandra_docs}.
     \item \textbf{Đường ghi:} dữ liệu được ghi vào nhật ký commit (\textit{commit log}) và bảng trong bộ nhớ (\textit{memtable}), sau đó định kỳ đẩy xuống đĩa thành các tệp SSTable bất biến. Nhờ vậy ghi nhanh và ghi đè theo khóa không cần đọc trước.
-    \item \textbf{Mô hình hóa theo truy vấn:} Cassandra không hỗ trợ phép nối. Mỗi truy vấn có một bảng riêng chứa sẵn mọi cột cần thiết; partition key quyết định dữ liệu nằm ở nút nào, khóa sắp xếp (\textit{clustering key}) quyết định thứ tự các dòng trong một phân vùng~\cite{cassandra_datamodeling}.
+    \item \textbf{Mô hình hóa theo truy vấn:} Cassandra không hỗ trợ phép nối. Mỗi truy vấn có một bảng riêng chứa sẵn mọi cột cần thiết; partition key quyết định dữ liệu nằm ở nút nào, khóa sắp xếp (\textit{clustering key}) quyết định thứ tự các dòng trong một phân vùng~\cite{cassandra_docs}.
 \end{itemize}
 
 \subsubsection{Điểm nổi bật}
@@ -265,4 +265,4 @@ CREATE TABLE alerts_by_module (
 ) WITH CLUSTERING ORDER BY (sim_day DESC, id_student ASC);
 \end{lstlisting}
 
-Spark ghi vào Cassandra qua Spark Cassandra Connector~\cite{spark_cassandra_connector}. Phiên bản 3.5.x của trình kết nối hỗ trợ Spark 3.5; đây là lý do toàn bộ hệ thống cố định Spark ở nhánh 3.5 thay vì dùng Spark 4.
+Spark ghi vào Cassandra qua Spark Cassandra Connector. Phiên bản 3.5.x của trình kết nối hỗ trợ Spark 3.5; đây là lý do toàn bộ hệ thống cố định Spark ở nhánh 3.5 thay vì dùng Spark 4.

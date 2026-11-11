@@ -9,7 +9,9 @@ applies the same cleaning as Silver. Each event carries:
   gen_ts      wall-clock send time in epoch ms (event-time latency, result.tex)
 
 After each simulated day the producer flushes, sends one clock event for that day
-to settings.topic_clock, and sleeps settings.replay_seconds_per_day.
+to settings.topic_clock, and sleeps settings.replay_seconds_per_day. The clock event
+also counts the day's click events per class ("AAA/2013J": n), so a consumer that reads
+the partitions out of order can tell when it has all of a day's clicks (oulad.flink).
 
 The default window is day -25 to settings.replay_to_day (60). A window can continue
 an earlier one (--from-day 41 after --to-day 40): each day is sent exactly once.
@@ -124,11 +126,13 @@ def main() -> None:
         tick = time.monotonic()
         event_time = _event_time(d)
         n_clicks = 0
+        per_class: dict[str, int] = defaultdict(int)
         while pending is not None and pending["day"] == d:
             event = {c: pending[c] for c in clicks_cols}
             event.update(kind="click", event_id=pending["event_id"], event_time=event_time)
             sender.send(settings.topic_vle_clicks, pending["id_student"], event)
             n_clicks += 1
+            per_class[f"{pending['code_module']}/{pending['code_presentation']}"] += 1
             pending = next(click_rows, None)
         for row in subs_by_day.get(d, []):
             event = {c: row[c] for c in (*sub_cols, "code_module", "code_presentation")}
@@ -137,6 +141,7 @@ def main() -> None:
         sender.flush()
         sender.send(settings.topic_clock, "clock", {
             "kind": "clock", "event_id": f"clock:{d}", "date": str(d), "event_time": event_time,
+            "counts": per_class,
         })
         sender.flush()
         print(f"day {d}: {n_clicks} clicks, {len(subs_by_day.get(d, []))} submissions", flush=True)
