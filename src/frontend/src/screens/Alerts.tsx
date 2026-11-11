@@ -16,7 +16,6 @@ export function Alerts({ cls }: { cls: ClassRef }) {
   const [pinnedDay, setPinnedDay] = useState<string>("");
   const [search, setSearch] = useState("");
   const [student, setStudent] = useState("");
-  const [page, setPage] = useState(1);
   const day = pinnedDay === "" ? undefined : Number(pinnedDay);
 
   // Wait for a pause in typing before asking the API.
@@ -24,8 +23,12 @@ export function Alerts({ cls }: { cls: ClassRef }) {
     const timer = setTimeout(() => setStudent(search), 300);
     return () => clearTimeout(timer);
   }, [search]);
-  // A new class, day, or search starts again from the first page.
-  useEffect(() => setPage(1), [cls.module, cls.presentation, day, student]);
+  // A new class, day, or search starts again from the first page, in the same render,
+  // so no request goes out for the old page number.
+  const filters = `${cls.module}/${cls.presentation}/${pinnedDay}/${student}`;
+  const [paging, setPaging] = useState({ filters, page: 1 });
+  const page = paging.filters === filters ? paging.page : 1;
+  const setPage = (p: number) => setPaging({ filters, page: p });
 
   const alerts = useApi<AlertPage>(
     `/alerts${query({
