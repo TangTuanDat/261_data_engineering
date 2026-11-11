@@ -14,10 +14,21 @@ class Settings:
     lakehouse_dir: str = field(default_factory=lambda: _env("OULAD_LAKEHOUSE_DIR", "/data/lakehouse"))
 
     kafka_bootstrap: str = field(default_factory=lambda: _env("KAFKA_BOOTSTRAP", "kafka:9092"))
-    topic_vle_clicks: str = "oulad.vle.clicks"
-    topic_submissions: str = "oulad.assessment.submissions"
-    # One message per simulated day, sent after that day's events are flushed.
-    topic_clock: str = "oulad.sim.clock"
+    # Benchmark runs set another prefix to replay into fresh topics (oulad.bench.stream).
+    topic_prefix: str = field(default_factory=lambda: _env("KAFKA_TOPIC_PREFIX", "oulad"))
+
+    @property
+    def topic_vle_clicks(self) -> str:
+        return f"{self.topic_prefix}.vle.clicks"
+
+    @property
+    def topic_submissions(self) -> str:
+        return f"{self.topic_prefix}.assessment.submissions"
+
+    @property
+    def topic_clock(self) -> str:
+        """One message per simulated day, sent after that day's events are flushed."""
+        return f"{self.topic_prefix}.sim.clock"
 
     cassandra_host: str = field(default_factory=lambda: _env("CASSANDRA_HOST", "cassandra"))
     cassandra_keyspace: str = field(default_factory=lambda: _env("CASSANDRA_KEYSPACE", "oulad"))

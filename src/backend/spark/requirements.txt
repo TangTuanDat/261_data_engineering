@@ -4,3 +4,5 @@ numpy==1.26.4
 pandas==2.2.3
 # The streaming job deletes superseded BR2 rows, which the Spark connector cannot do.
 cassandra-driver==3.30.1
+# Phương án B of the batch benchmark (oulad.bench).
+duckdb==1.2.2

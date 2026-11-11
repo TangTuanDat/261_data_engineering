@@ -2,3 +2,5 @@ fastapi==0.162.2
 uvicorn==0.54.0
 cassandra-driver==3.30.1
 pyhive[hive_pure_sasl]==0.7.0
+# Serving-query benchmark only (oulad.bench.serving): the same Gold SQL on DuckDB.
+duckdb==1.2.2

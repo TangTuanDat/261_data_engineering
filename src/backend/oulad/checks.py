@@ -1,8 +1,9 @@
-"""Correctness checks C1-C9 from report result.tex (tab:correctness_tests).
+"""Correctness checks C1-C10 from report result.tex (tab:correctness_tests).
 
 Each check prints PASS or FAIL with the measured numbers; the exit code is the
 number of failed checks. C9 compares the stream's Cassandra alerts with a batch
-recomputation from Silver, so it needs the replay to have closed the given days.
+recomputation from Silver, so it needs the replay to have closed the given days;
+C10 does the same for the Flink job (oulad.flink) and oulad.bench.compare covers DuckDB.
 
 Run: python3 -m oulad.checks [C1 C2 ...] [--days 0,40,60]
 """
@@ -167,11 +168,11 @@ def c8(spark: SparkSession, _: argparse.Namespace) -> Result:
     return ok, f"rows with events after snapshot day={late}; forbidden columns={sorted(forbidden) or 'none'}; 2013 (training) rows scored={scored_2013}"
 
 
-def c9(spark: SparkSession, args: argparse.Namespace) -> Result:
-    """Stream alerts in Cassandra equal a batch recomputation from Silver on each given day."""
+def _stream_vs_batch(spark: SparkSession, args: argparse.Namespace, table: str) -> Result:
+    """Alerts in a Cassandra table equal a batch recomputation from Silver on each given day."""
     stream = (
         spark.read.format("org.apache.spark.sql.cassandra")
-        .options(keyspace=settings.cassandra_keyspace, table="alerts_by_module")
+        .options(keyspace=settings.cassandra_keyspace, table=table)
         .load()
     )
     registrations = spark.table("silver.student_registration")
@@ -192,16 +193,27 @@ def c9(spark: SparkSession, args: argparse.Namespace) -> Result:
     return ok, "; ".join(report)
 
 
+def c9(spark: SparkSession, args: argparse.Namespace) -> Result:
+    """Stream alerts in Cassandra equal a batch recomputation from Silver on each given day."""
+    return _stream_vs_batch(spark, args, "alerts_by_module")
+
+
+def c10(spark: SparkSession, args: argparse.Namespace) -> Result:
+    """Phương án A (Flink) alerts equal the same batch recomputation as C9."""
+    # The batch half of C10, phương án B (DuckDB), is oulad.bench.compare.
+    return _stream_vs_batch(spark, args, "alerts_by_module_flink")
+
+
 CHECKS: dict[str, Callable[[SparkSession, argparse.Namespace], Result]] = {
-    "C1": c1, "C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6, "C7": c7, "C8": c8, "C9": c9,
+    "C1": c1, "C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6, "C7": c7, "C8": c8, "C9": c9, "C10": c10,
 }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("checks", nargs="*", default=[c for c in CHECKS if c != "C9"], help="default: C1-C8")
+    parser.add_argument("checks", nargs="*", default=[c for c in CHECKS if c not in ("C9", "C10")], help="default: C1-C8")
     parser.add_argument("--days", type=lambda s: [int(x) for x in s.split(",")], default=[0, 40, 60],
-                        help="simulated days compared by C9")
+                        help="simulated days compared by C9 and C10")
     args = parser.parse_args()
 
     spark = get_spark("oulad-checks")

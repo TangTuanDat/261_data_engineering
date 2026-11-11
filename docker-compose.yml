@@ -17,6 +17,8 @@ x-spark-env: &spark-env
   OULAD_LAKEHOUSE_DIR: /data/lakehouse
   KAFKA_BOOTSTRAP: kafka:9092
   CASSANDRA_HOST: cassandra
+  # Benchmark runs replay into fresh topics under another prefix (oulad.bench.stream).
+  KAFKA_TOPIC_PREFIX: ${KAFKA_TOPIC_PREFIX:-oulad}
   # Empty: local mode. spark://spark-master:7077 runs executors on the "cluster" profile.
   SPARK_MASTER_URL: ${SPARK_MASTER_URL:-}
   # Dev only: 1 cancels hung Spark jobs (oulad.spark). Off for the demo.
@@ -170,6 +172,28 @@ services:
       SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-3g}
     depends_on:
       - spark-master
+
+  # Phương án A of the streaming benchmark: BR1 alerts on Flink (profile "flink").
+  flink-alerts:
+    build:
+      context: ./src/backend
+      dockerfile: flink/Dockerfile
+    image: oulad/flink:dev
+    profiles: ["flink"]
+    command: ["python3", "-m", "oulad.flink.alerts"]
+    environment:
+      OULAD_RAW_DIR: /data/raw
+      KAFKA_BOOTSTRAP: kafka:9092
+      CASSANDRA_HOST: cassandra
+      KAFKA_TOPIC_PREFIX: ${KAFKA_TOPIC_PREFIX:-oulad}
+    volumes:
+      - ./dataset:/data/raw:ro,z
+      - ./src/backend/oulad:/opt/backend/oulad:ro,z
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      cassandra-init:
+        condition: service_completed_successfully
 
   # --- Application ---------------------------------------------------------
   api:
