@@ -79,7 +79,7 @@ Một số điểm cần lưu ý khi liên kết các bảng:
 \subsubsection{Đặc điểm theo mô hình 5V}
 
 \begin{itemize}
-    \item \textbf{Volume (Khối lượng):} tổng dung lượng khoảng 450 MB, trong đó \texttt{studentVle} chiếm hơn 99\% số dòng. Khối lượng này xử lý được trên một máy tính cá nhân, nhưng các phép nối và gom nhóm trên 10,6 triệu dòng đủ lớn để so sánh hiệu năng giữa cách xử lý phân tán và cách xử lý trên một máy (Chương~\ref{sec:evaluation}).
+    \item \textbf{Volume (Khối lượng):} tổng dung lượng khoảng 450 MB, trong đó \texttt{studentVle} chiếm 97,7\% số dòng (10.655.280 trên tổng số 10.900.970 dòng của bảy bảng). Khối lượng này xử lý được trên một máy tính cá nhân, nhưng các phép nối và gom nhóm trên 10,6 triệu dòng đủ lớn để so sánh hiệu năng giữa cách xử lý phân tán và cách xử lý trên một máy (Chương~\ref{sec:evaluation}).
     \item \textbf{Velocity (Tốc độ):} dữ liệu gốc là dữ liệu tĩnh, đã được gom theo ngày. Trong vận hành thực tế, lượt nhấp VLE phát sinh liên tục trong suốt đợt học. Để kiểm chứng yêu cầu cảnh báo gần thời gian thực (BR1, BR2), nhóm phát lại \texttt{studentVle} theo từng ngày mô phỏng thành một luồng sự kiện.
     \item \textbf{Variety (Đa dạng):} dữ liệu đều có cấu trúc nhưng thuộc nhiều loại: thuộc tính nhân khẩu học dạng phân loại, sự kiện theo thời gian (lượt nhấp, lượt nộp bài) và siêu dữ liệu học phần. Các bảng có đơn vị dòng khác nhau nên phải chuẩn hóa về cùng trục thời gian và cùng khóa trước khi kết hợp.
     \item \textbf{Veracity (Độ tin cậy):} dữ liệu có giá trị thiếu, nhãn không nhất quán và các dòng lặp; Mục~\ref{subsubsec:oulad-quality} liệt kê chi tiết.

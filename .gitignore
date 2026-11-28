@@ -57,3 +57,10 @@ __pycache__/
 *.pyc
 .venv/
 .env
+
+# Local audit notes
+/audit.md
+
+# Personal study guide (generated)
+/STUDY-GUIDE.md
+/study-guide/
