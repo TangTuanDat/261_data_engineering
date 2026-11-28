@@ -1,7 +1,7 @@
 \section{Công nghệ sử dụng}
 \label{sec:tech}
 
-Chương này giới thiệu năm công nghệ trong kiến trúc ở Chương~\ref{sec:solution}: Apache Kafka để truyền sự kiện, Apache Spark để xử lý theo lô và theo luồng, Delta Lake và Hive Metastore để quản lý dữ liệu phân tích, và Apache Cassandra để phục vụ truy vấn có latency thấp. Với mỗi công nghệ, nhóm trình bày định nghĩa, cơ chế hoạt động, điểm nổi bật và cách vận dụng trong hệ thống. Các đoạn mã trong chương là thiết kế minh họa cho từng yêu cầu nghiệp vụ; chúng sẽ được đối chiếu lại với mã nguồn khi hiện thực xong.
+Chương này giới thiệu năm công nghệ trong kiến trúc ở Chương~\ref{sec:solution}: Apache Kafka để truyền sự kiện, Apache Spark để xử lý theo lô và theo luồng, Delta Lake và Hive Metastore để quản lý dữ liệu phân tích, và Apache Cassandra để phục vụ truy vấn có latency thấp. Với mỗi công nghệ, nhóm trình bày định nghĩa, cơ chế hoạt động, điểm nổi bật và cách vận dụng trong hệ thống. Các đoạn mã trong chương được trích từ mã nguồn của hệ thống (gói Python \texttt{oulad} và tệp \texttt{cassandra/schema.cql}), chỉ lược bớt các dòng ghi nhật ký và các tham số không liên quan.
 
 \subsection{Apache Kafka}
 
@@ -37,20 +37,24 @@ Hình~\ref{fig:kafka} minh họa các thành phần chính của Kafka: producer
 
 \subsubsection{Vận dụng trong hệ thống}
 
-Kafka là đầu vào của nhánh luồng. Replay producer gửi sự kiện của từng ngày mô phỏng vào hai topic ở Bảng~\ref{tab:kafka_topics}, dùng \texttt{id\_student} làm khóa (Đoạn mã~\ref{lst:replay}). Sau mỗi ngày mô phỏng, replay producer gọi \texttt{flush()} để chắc chắn mọi sự kiện của ngày đó đã đến broker trước khi chuyển sang ngày tiếp theo. Khả năng đọc lại từ đầu của Kafka được dùng trong đánh giá: cùng một luồng sự kiện được phát lại cho cả Spark và Flink (phương án A), và được đọc lại sau khi cố ý dừng truy vấn Spark giữa chừng để kiểm tra tính đúng đắn sau sự cố.
+Kafka là đầu vào của nhánh luồng. Hệ thống chạy Kafka 3.9.2 với một broker ở chế độ KRaft; dịch vụ \texttt{kafka-init} tạo ba topic ở Bảng~\ref{tab:kafka_topics} khi hệ thống khởi động. Replay producer dùng thư viện \texttt{confluent-kafka}, gửi sự kiện của từng ngày mô phỏng với \texttt{id\_student} làm khóa (Đoạn mã~\ref{lst:replay}). Sau mỗi ngày mô phỏng, replay producer gọi \texttt{flush()} để chắc chắn mọi sự kiện của ngày đó đã đến broker, rồi mới gửi sự kiện đồng hồ của ngày. Khả năng đọc lại từ đầu của Kafka được dùng trong đánh giá: cùng một luồng sự kiện được phát lại cho cả Spark và Flink (phương án A). Khả năng này cũng cho phép truy vấn Spark, khi bị dừng giữa chừng, đọc lại các sự kiện từ offset đã lưu trong checkpoint và tiếp tục mà không mất dữ liệu.
 
-\begin{lstlisting}[style=CStyle, language=Python, caption={Replay producer gửi lượt nhấp theo ngày mô phỏng vào Kafka}, label={lst:replay}]
-producer = KafkaProducer(
-    bootstrap_servers="kafka:9092",
-    key_serializer=lambda k: str(k).encode(),
-    value_serializer=lambda v: json.dumps(v).encode())
-
-for day in range(-25, 270):
-    for row in clicks_by_day.get(day, []):
-        row["event_time"] = to_event_time(day)
-        producer.send("vle-clicks", key=row["id_student"], value=row)
-    producer.flush()
-    time.sleep(SECONDS_PER_SIM_DAY)
+\begin{lstlisting}[style=CStyle, language=Python, caption={Replay producer gửi sự kiện theo ngày mô phỏng vào Kafka (\texttt{oulad/streaming/replay\_producer.py}, rút gọn)}, label={lst:replay}]
+for d in range(args.from_day, args.to_day + 1):
+    while pending is not None and pending["day"] == d:
+        event = {c: pending[c] for c in clicks_cols}
+        event.update(kind="click", event_id=pending["event_id"],
+                     event_time=event_time)
+        sender.send(settings.topic_vle_clicks, pending["id_student"], event)
+        per_class[f"{pending['code_module']}/{pending['code_presentation']}"] += 1
+        pending = next(click_rows, None)
+    # ... the day's submissions go to settings.topic_submissions
+    sender.flush()
+    sender.send(settings.topic_clock, "clock", {
+        "kind": "clock", "event_id": f"clock:{d}", "date": str(d),
+        "event_time": event_time, "counts": per_class})
+    sender.flush()
+    time.sleep(max(0.0, pacing - (time.monotonic() - tick)))
 \end{lstlisting}
 
 \subsection{Apache Spark}
@@ -89,44 +93,40 @@ Hình~\ref{fig:spark} mô tả kiến trúc thực thi của Spark: application 
 
 \subsubsection{Vận dụng trong hệ thống}
 
-Spark là bộ máy xử lý của cả hai nhánh. Ở nhánh luồng, truy vấn ở Đoạn mã~\ref{lst:stream} đọc topic \texttt{vle-clicks}, đặt watermark 2 ngày và gom lượt nhấp theo ngày cho từng lượt đăng ký. Hàm \texttt{write\_activity\_and\_alerts} được gọi cho mỗi micro-batch: hàm này cập nhật hoạt động vào Cassandra và Delta, tính số ngày không hoạt động và trung vị lượt nhấp của lớp, rồi ghi cảnh báo theo quy tắc ở Mục~\ref{subsec:processing}.
+Spark 3.5.9 là bộ máy xử lý của cả hai nhánh, chạy ở chế độ cục bộ trong container; chỉ cần đặt biến môi trường \texttt{SPARK\_MASTER\_URL} là cùng mã nguồn chạy được trên một cụm Spark độc lập. Ở nhánh luồng, truy vấn ở Đoạn mã~\ref{lst:stream} đọc cả ba topic, đặt watermark 2 ngày và bỏ các sự kiện trùng \texttt{event\_id}. Truy vấn không tự gom nhóm mà giao mỗi micro-batch cho đối tượng \texttt{BatchWriter} qua \texttt{foreachBatch}. Đối tượng này ghi nhật ký sự kiện vào Delta Lake, cập nhật hoạt động theo ngày và trạng thái nộp bài vào Cassandra, và khi gặp sự kiện đồng hồ thì tính cảnh báo theo quy tắc ở Mục~\ref{subsec:processing}. Trạng thái khử trùng lặp được lưu bằng RocksDB, và thư mục checkpoint giúp truy vấn tiếp tục đúng chỗ sau khi container \texttt{spark-streaming} tự khởi động lại.
 
-\begin{lstlisting}[style=CStyle, language=Python, caption={Truy vấn Structured Streaming tính lượt nhấp theo ngày cho BR1}, label={lst:stream}]
-events = (spark.readStream.format("kafka")
-    .option("kafka.bootstrap.servers", "kafka:9092")
-    .option("subscribe", "vle-clicks")
-    .load()
-    .select(from_json(col("value").cast("string"), VLE_SCHEMA).alias("e"))
-    .select("e.*"))
-
-daily = (events
-    .withWatermark("event_time", "2 days")
-    .groupBy("id_student", "code_module", "code_presentation",
-             window("event_time", "1 day"))
-    .agg(sum("sum_click").alias("clicks")))
-
-(daily.writeStream
-    .outputMode("update")
-    .foreachBatch(write_activity_and_alerts)
-    .option("checkpointLocation", "/checkpoints/br1")
+\begin{lstlisting}[style=CStyle, language=Python, caption={Truy vấn Structured Streaming của nhánh luồng (\texttt{oulad/streaming/alerts.py})}, label={lst:stream}]
+raw = (spark.readStream.format("kafka")
+    .option("kafka.bootstrap.servers", settings.kafka_bootstrap)
+    .option("subscribe", ",".join([settings.topic_vle_clicks,
+        settings.topic_submissions, settings.topic_clock]))
+    .option("startingOffsets", "earliest")
+    .load())
+events = (raw
+    .select(F.from_json(F.col("value").cast("string"), EVENT_SCHEMA).alias("e"))
+    .select("e.*")
+    .withColumn("event_time", F.to_timestamp("event_time"))
+    .withWatermark("event_time", settings.watermark)       # "2 days"
+    .dropDuplicatesWithinWatermark(["event_id"]))
+query = (events.writeStream
+    .foreachBatch(BatchWriter(spark))
+    .option("checkpointLocation", CHECKPOINT)
+    .queryName(APP_ID)
     .start())
 \end{lstlisting}
 
-Ở nhánh theo lô, Spark SQL tạo các bảng Silver và Gold. Đoạn mã~\ref{lst:features} là phần lõi của feature snapshot cho BR5: lượt nhấp chỉ được cộng khi ngày của nó không vượt quá ngày cắt của tuần, và sinh viên đã hủy đăng ký trước ngày cắt bị loại. Trong lược đồ, \texttt{day\_key} chính là ngày tương đối nên có thể so sánh trực tiếp với ngày cắt.
+Ở nhánh theo lô, các job PySpark tạo các bảng Silver và Gold. Đoạn mã~\ref{lst:features} là phần lõi của feature snapshot cho BR5. Bảng \texttt{mart\_student\_weekly} có một dòng cho mỗi lượt đăng ký và mỗi tuần; cửa sổ \texttt{running} chỉ cộng các tuần từ đầu đến tuần hiện tại, nên giá trị lũy kế của tuần $w$ chỉ dùng sự kiện có ngày không vượt quá ngày cuối tuần $7w + 6$. Snapshot giữ các tuần $w \ge 0$ mà sinh viên còn đăng ký tại cuối tuần.
 
-\begin{lstlisting}[style=CStyle, language=SQL, caption={Tính đặc trưng tương tác đúng thời điểm cho BR5}, label={lst:features}]
-SELECT e.student_key, w.week,
-       COALESCE(SUM(a.sum_click), 0) AS clicks_cum,
-       COUNT(DISTINCT a.day_key)     AS active_days
-FROM fact_enrollment_outcome e
-JOIN snapshot_weeks w
-  ON w.mp_key = e.mp_key
-LEFT JOIN fact_student_daily_activity a
-  ON a.student_key = e.student_key
- AND a.day_key <= w.cutoff_day
-WHERE e.unreg_day_key IS NULL
-   OR e.unreg_day_key > w.cutoff_day
-GROUP BY e.student_key, w.week;
+\begin{lstlisting}[style=CStyle, language=Python, caption={Giá trị lũy kế đúng thời điểm cho feature snapshot của BR5 (\texttt{oulad/batch/gold.py}, rút gọn)}, label={lst:features}]
+running = (Window.partitionBy(*ENROLMENT).orderBy("week")
+           .rowsBetween(Window.unboundedPreceding, 0))
+weekly = filled.select(*ENROLMENT, "week",
+    _week_end(F.col("week")).alias("week_end_day"),          # 7w + 6
+    registered_on(_week_end(F.col("week"))).alias("is_registered"),
+    F.sum("clicks_week").over(running).alias("clicks_cum"),
+    F.sum("active_days_week").over(running).alias("active_days_cum"),
+    F.sum("n_submitted_week").over(running).alias("n_submitted_cum"))
+snapshot = weekly.filter((F.col("week") >= 0) & F.col("is_registered"))
 \end{lstlisting}
 
 \subsection{Delta Lake và Hive Metastore}
@@ -168,7 +168,7 @@ Hình~\ref{fig:delta-hive} cho thấy một bảng Delta gồm hai phần: các 
 \subsubsection{Điểm nổi bật}
 
 \begin{itemize}
-    \item Ghi exactly-once cho cả nhánh lô và nhánh luồng vào cùng một bảng.
+    \item Một lần ghi nối thêm có thể mang mã ứng dụng và số thứ tự (\texttt{txnAppId}, \texttt{txnVersion}); Delta Lake bỏ qua lần ghi lại có cùng mã, nên một micro-batch chạy lại sau sự cố không được ghi hai lần~\cite{delta_docs}.
     \item Chạy lại một bước xử lý bằng \texttt{MERGE} không sinh dòng trùng.
     \item Có thể so sánh dữ liệu trước và sau một lần chạy bằng time travel, hữu ích khi kiểm tra tính đúng đắn.
     \item Chạy hoàn toàn cục bộ, không cần dịch vụ đám mây. Phiên bản Delta Lake 3.3.x tương thích với Spark 3.5~\cite{delta_docs}.
@@ -176,42 +176,37 @@ Hình~\ref{fig:delta-hive} cho thấy một bảng Delta gồm hai phần: các 
 
 \subsubsection{Vận dụng trong hệ thống}
 
-Ba tầng Bronze, Silver và Gold đều là bảng Delta được đăng ký trong Hive Metastore. Đoạn mã~\ref{lst:merge} tạo bảng Silver của dữ liệu tương tác: gộp các dòng lặp, đếm số dòng gốc và hợp nhất vào bảng đích theo khóa tự nhiên. Chạy lại câu lệnh này với cùng dữ liệu không làm thay đổi kết quả.
+Hệ thống dùng Delta Lake 3.3.3. Ba tầng Bronze, Silver và Gold đều là bảng Delta trong volume dữ liệu dùng chung, được đăng ký trong Hive Metastore dưới ba cơ sở dữ liệu \texttt{bronze}, \texttt{silver} và \texttt{gold}. Tầng Bronze và Gold được ghi đè ở mỗi lần chạy; tầng Silver được ghi bằng hàm \texttt{merge\_table} ở Đoạn mã~\ref{lst:merge}. Với bảng tương tác, dữ liệu nguồn đã được gộp dòng lặp (cộng \texttt{sum\_click}, đếm số dòng gốc vào \texttt{n\_source\_rows}) trước khi hợp nhất vào bảng đích theo khóa tự nhiên (\texttt{id\_student}, \texttt{code\_module}, \texttt{code\_presentation}, \texttt{id\_site}, \texttt{date}). Chạy lại hàm này với cùng dữ liệu không làm thay đổi kết quả.
 
-\begin{lstlisting}[style=CStyle, language=SQL, caption={Gộp dòng lặp và hợp nhất vào bảng Silver bằng MERGE}, label={lst:merge}]
-MERGE INTO silver_student_vle AS t
-USING (
-  SELECT id_student, code_module, code_presentation, id_site, date,
-         SUM(sum_click) AS sum_click,
-         COUNT(*)       AS n_source_rows
-  FROM bronze_student_vle_typed
-  GROUP BY id_student, code_module, code_presentation, id_site, date
-) AS s
-ON  t.id_student = s.id_student
-AND t.code_module = s.code_module
-AND t.code_presentation = s.code_presentation
-AND t.id_site = s.id_site
-AND t.date = s.date
-WHEN MATCHED THEN UPDATE SET *
-WHEN NOT MATCHED THEN INSERT *;
+\begin{lstlisting}[style=CStyle, language=Python, caption={Hợp nhất vào bảng Silver bằng MERGE của Delta Lake (\texttt{oulad/delta.py}, rút gọn)}, label={lst:merge}]
+condition = " AND ".join(f"t.{k} <=> s.{k}" for k in keys)
+(DeltaTable.forPath(spark, path).alias("t")
+    .merge(df.alias("s"), condition)
+    .whenMatchedUpdateAll()
+    .whenNotMatchedInsertAll()
+    .whenNotMatchedBySourceDelete()
+    .execute())
+spark.sql(f"CREATE TABLE IF NOT EXISTS {layer}.{table} "
+          f"USING DELTA LOCATION '{path}'")
 \end{lstlisting}
 
-Dashboard của ban quản lý (BR6) gửi các truy vấn dạng Đoạn mã~\ref{lst:star} qua Spark Thrift Server. Truy vấn chỉ cần nối fact table với hai dimension table rồi gom nhóm.
+Màn hình của ban quản lý (BR6) gửi truy vấn ở Đoạn mã~\ref{lst:star} qua Spark Thrift Server. Truy vấn chỉ cần nối fact table với một dimension table theo khóa tự nhiên của lượt đăng ký rồi gom nhóm. API thay \texttt{imd\_band} bằng chiều phân nhóm mà người dùng chọn (từ một danh sách cố định) và truyền mã học phần, mã đợt học dưới dạng tham số.
 
-\begin{lstlisting}[style=CStyle, language=SQL, caption={Tỷ lệ rút học phần theo nhóm IMD và học phần (BR6)}, label={lst:star}]
-SELECT d.imd_band, m.code_module,
-       AVG(CASE WHEN f.final_result = 'Withdrawn'
-                THEN 1.0 ELSE 0.0 END) AS withdrawal_rate,
-       COUNT(*) AS enrolments
-FROM fact_enrollment_outcome f
-JOIN dim_student d             ON d.student_key = f.student_key
-JOIN dim_module_presentation m ON m.mp_key = f.mp_key
-WHERE m.code_presentation = '2014J'
-GROUP BY d.imd_band, m.code_module
-ORDER BY d.imd_band, m.code_module;
+\begin{lstlisting}[style=CStyle, language=SQL, caption={Tỷ lệ kết quả cuối kỳ theo nhóm IMD của một lớp (BR6, \texttt{oulad/api/main.py}, rút gọn)}, label={lst:star}]
+SELECT coalesce(s.imd_band, 'unknown') AS grp, count(*) AS n,
+       avg(CASE WHEN f.final_result = 'Withdrawn'
+                THEN 1D ELSE 0D END) AS withdrawn_rate,
+       avg(CASE WHEN f.final_result = 'Fail'
+                THEN 1D ELSE 0D END) AS fail_rate
+FROM gold.fact_enrollment_outcome f
+JOIN gold.dim_student s
+  ON s.id_student = f.id_student AND s.code_module = f.code_module
+ AND s.code_presentation = f.code_presentation
+WHERE f.code_module = %(m)s AND f.code_presentation = %(p)s
+GROUP BY coalesce(s.imd_band, 'unknown') ORDER BY grp;
 \end{lstlisting}
 
-Hive Metastore phải dùng phiên bản mà bộ thư viện Hive tích hợp trong Spark 3.5 hỗ trợ; nhóm sẽ cố định phiên bản này khi dựng môi trường.
+Hệ thống dùng Hive Metastore 3.1.3, lưu siêu dữ liệu trong PostgreSQL 16. Spark kết nối tới Metastore bằng bộ thư viện Hive 2.3.9 tích hợp sẵn trong Spark 3.5, và phiên bản 3.1.3 vẫn hỗ trợ các lời gọi mà bộ thư viện này cần. Nhóm đã thử Hive Metastore 4.x và không dùng được, vì phiên bản này bỏ lời gọi Thrift \texttt{get\_table} mà Spark dùng để đọc thông tin bảng. Spark Thrift Server chạy thường trực, mở cổng 10000 để API gửi câu SQL bằng thư viện PyHive.
 
 \subsection{Apache Cassandra}
 
@@ -249,20 +244,21 @@ Với khoảng 32 nghìn lượt đăng ký, khối lượng dữ liệu phục 
 
 \subsubsection{Vận dụng trong hệ thống}
 
-Cassandra lưu bốn bảng phục vụ ở Bảng~\ref{tab:cassandra_tables}. Đoạn mã~\ref{lst:cql} định nghĩa bảng cảnh báo của BR1. Partition key là (học phần, đợt học), nên danh sách cảnh báo của một lớp nằm trọn trong một phân vùng và được đọc bằng một truy vấn. Clustering key \texttt{sim\_day} giảm dần đưa cảnh báo mới nhất lên đầu. Vì khóa chính gồm cả \texttt{sim\_day} và \texttt{id\_student}, việc Spark ghi lại một micro-batch sau sự cố chỉ ghi đè đúng các dòng đã có.
+Hệ thống dùng Cassandra 5.0.9 với một nút và keyspace \texttt{oulad} có hệ số nhân bản 1. Cassandra lưu sáu bảng phục vụ ở Bảng~\ref{tab:cassandra_tables}, được tạo từ tệp \texttt{cassandra/schema.cql} bởi dịch vụ \texttt{cassandra-init} khi hệ thống khởi động. Đoạn mã~\ref{lst:cql} định nghĩa bảng cảnh báo của BR1. Partition key là (học phần, đợt học), nên danh sách cảnh báo của một lớp nằm trọn trong một phân vùng và được đọc bằng một truy vấn. Clustering key \texttt{sim\_day} giảm dần đưa cảnh báo mới nhất lên đầu. Vì khóa chính gồm cả \texttt{sim\_day} và \texttt{id\_student}, việc Spark ghi lại một micro-batch sau sự cố chỉ ghi đè đúng các dòng đã có.
 
-\begin{lstlisting}[style=CStyle, language=SQL, caption={Bảng cảnh báo của BR1 trên Cassandra (CQL)}, label={lst:cql}]
-CREATE TABLE alerts_by_module (
-  code_module       text,
-  code_presentation text,
-  sim_day           int,
-  id_student        int,
-  reason            text,
-  days_inactive     int,
-  clicks_7d         int,
-  module_median_7d  double,
+\begin{lstlisting}[style=CStyle, language=SQL, caption={Bảng cảnh báo của BR1 trên Cassandra (\texttt{cassandra/schema.cql})}, label={lst:cql}]
+CREATE TABLE IF NOT EXISTS oulad.alerts_by_module (
+  code_module         text,
+  code_presentation   text,
+  sim_day             int,
+  id_student          int,
+  days_inactive       int,
+  clicks_7d           int,
+  module_median_7d    double,
+  reason              text,  -- 'inactive' | 'low_activity' | 'both'
+  updated_at          timestamp,
   PRIMARY KEY ((code_module, code_presentation), sim_day, id_student)
 ) WITH CLUSTERING ORDER BY (sim_day DESC, id_student ASC);
 \end{lstlisting}
 
-Spark ghi vào Cassandra qua Spark Cassandra Connector. Phiên bản 3.5.x của trình kết nối hỗ trợ Spark 3.5; đây là lý do toàn bộ hệ thống cố định Spark ở nhánh 3.5 thay vì dùng Spark 4.
+Spark ghi vào Cassandra qua Spark Cassandra Connector 3.5.1; API đọc Cassandra bằng thư viện \texttt{cassandra-driver} của Python. Trình kết nối chỉ có bản cho Spark 3.5, nên toàn bộ hệ thống cố định Spark ở phiên bản 3.5.9. Nhóm đã thử Spark 4.1.4 và không dùng được: chưa có bản trình kết nối cho Spark 4, và phần mở rộng SQL của bản 3.5.1 làm mọi truy vấn báo lỗi \texttt{NoSuchMethodError} trên Spark 4.

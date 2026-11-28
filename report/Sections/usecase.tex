@@ -112,7 +112,7 @@ So sánh với lớp đòi hỏi phân vị của toàn lớp ở từng tuần,
     Yêu cầu & Thống kê mức sử dụng theo \texttt{activity\_type}; liệt kê học liệu không hoặc hiếm khi được dùng; so sánh tuần sử dụng thực tế với tuần dự kiến (\texttt{week\_from}, \texttt{week\_to}); tìm học liệu được sinh viên đạt dùng nhiều hơn hẳn so với sinh viên trượt \\
     Dữ liệu & \texttt{vle}, \texttt{studentVle}, \texttt{studentInfo} \\
     Nhu cầu kỹ thuật dữ liệu & Gom nhóm theo lô trên toàn bộ khoảng 10,6 triệu dòng tương tác, phân vùng theo học phần và đợt học \\
-    Minh họa trên application & Bản đồ nhiệt (\textit{heatmap}) học liệu theo tuần và bảng xếp hạng học liệu cho từng học phần \\
+    Minh họa trên application & Danh sách học liệu ít được dùng nhất, mức sử dụng theo loại học liệu và các học liệu chênh lệch nhiều nhất giữa nhóm đạt và nhóm không đạt của từng lớp \\
     \bottomrule
   \end{tabularx}
   \caption{Yêu cầu BR4}
@@ -134,7 +134,7 @@ BR4 phải xử lý toàn bộ dữ liệu tương tác: mỗi dòng được n�
     Yêu cầu & Snapshot đặc trưng (\textit{feature snapshot}) hằng tuần cho từng sinh viên: lượt nhấp tích lũy, số ngày hoạt động, điểm các bài đã nộp, số lần học lại, số tín chỉ đang học và thông tin nhân khẩu học. Mỗi snapshot phải đúng tại thời điểm chụp (\textit{point-in-time correct}), không chứa dữ liệu phát sinh sau ngày chụp. Snapshot là đầu vào của điểm rủi ro hiển thị trên application \\
     Dữ liệu & Tất cả các bảng; \texttt{final\_result} làm nhãn \\
     Nhu cầu kỹ thuật dữ liệu & Đường ống tạo snapshot đóng vai trò một kho đặc trưng (\textit{feature store}) đơn giản; ngăn rò rỉ dữ liệu (\textit{data leakage}) tương lai; xử lý mất cân bằng nhãn \\
-    Minh họa trên application & Điểm rủi ro của từng sinh viên, tính bằng một mô hình đơn giản như hồi quy logistic hoặc gradient boosting \\
+    Minh họa trên application & Danh sách sinh viên có điểm rủi ro cao nhất của một lớp tại một tuần, tính bằng mô hình hồi quy logistic, kèm chỉ số của mô hình so với mô hình cơ sở \\
     \bottomrule
   \end{tabularx}
   \caption{Yêu cầu BR5}

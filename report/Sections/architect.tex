@@ -9,8 +9,8 @@ Chương~\ref{sec:requirements} cho thấy các yêu cầu nghiệp vụ chia th
 Hình~\ref{fig:architecture} mô tả kiến trúc của hệ thống. Dữ liệu OULAD đi vào hệ thống theo hai nhánh:
 
 \begin{itemize}
-    \item \textbf{Nhánh luồng:} một bộ phát lại (\textit{replay producer}) đọc dữ liệu tương tác và dữ liệu nộp bài theo từng ngày mô phỏng rồi gửi vào Kafka. Spark Structured Streaming đọc các sự kiện này, tính mức tương tác của từng sinh viên và ghi cảnh báo (BR1) cùng trạng thái nộp bài (BR2) vào Cassandra. Hoạt động theo ngày cũng được ghi vào tầng Silver để nhánh theo lô dùng lại.
-    \item \textbf{Nhánh theo lô:} Spark đọc bảy tệp CSV, lưu nguyên trạng vào tầng Bronze, làm sạch thành tầng Silver và tạo tầng Gold gồm star schema, các bảng tổng hợp (\textit{mart}) và feature snapshot. Hive Metastore lưu danh mục (\textit{catalog}) các bảng để application truy vấn bằng SQL qua Spark SQL. Các kết quả cần tra cứu nhanh theo sinh viên, như điểm rủi ro (BR5), được đẩy sang Cassandra.
+    \item \textbf{Nhánh luồng:} một bộ phát lại (\textit{replay producer}) đọc dữ liệu tương tác và dữ liệu nộp bài từ tầng Bronze theo từng ngày mô phỏng rồi gửi vào ba topic Kafka. Spark Structured Streaming đọc các sự kiện này, tính mức tương tác của từng sinh viên và ghi cảnh báo (BR1) cùng trạng thái nộp bài (BR2) vào Cassandra. Nhật ký sự kiện và hoạt động theo ngày cũng được ghi vào các bảng \texttt{silver.stream\_*} của tầng Silver.
+    \item \textbf{Nhánh theo lô:} Spark đọc bảy tệp CSV, lưu nguyên trạng vào tầng Bronze, làm sạch thành tầng Silver và tạo tầng Gold gồm star schema, các bảng tổng hợp (\textit{mart}), feature snapshot và kết quả của mô hình dự báo. Hive Metastore lưu danh mục (\textit{catalog}) các bảng để application truy vấn bằng SQL qua Spark Thrift Server. Các kết quả cần tra cứu nhanh theo lớp, như điểm rủi ro (BR5), được đẩy sang Cassandra.
 \end{itemize}
 
 \begin{figure}[H]
@@ -25,42 +25,46 @@ Về tổ chức lưu trữ, hệ thống dùng kiến trúc \textit{medallion} 
 Các thành phần chính của kiến trúc:
 
 \begin{itemize}
-    \item \textbf{Replay producer:} chương trình Python đọc \texttt{studentVle} và \texttt{studentAssessment}, gửi sự kiện vào Kafka theo từng ngày mô phỏng.
-    \item \textbf{Apache Kafka:} hàng đợi thông điệp phân tán, lưu các sự kiện theo chủ đề (\textit{topic}) và cho phép đọc lại từ đầu khi cần xử lý lại.
-    \item \textbf{Spark Structured Streaming:} tính tổng lượt nhấp theo ngày cho từng sinh viên, so sánh với thống kê của lớp và sinh ra cảnh báo.
-    \item \textbf{Spark (theo lô):} nạp dữ liệu vào Bronze, làm sạch thành Silver, tạo các bảng Gold.
-    \item \textbf{Delta Lake:} định dạng bảng trên tệp Parquet, bổ sung giao dịch ACID (\textit{ACID transaction})~\cite{elmasri2016fundamentals}, lệnh \texttt{MERGE} và truy vấn phiên bản cũ cho cả ba tầng.
-    \item \textbf{Hive Metastore:} catalog chung chứa lược đồ và vị trí của các bảng Delta, để Spark SQL và application tham chiếu bảng bằng tên.
-    \item \textbf{Apache Cassandra:} cơ sở dữ liệu phục vụ các truy vấn theo khóa với latency thấp: cảnh báo, trạng thái nộp bài, điểm rủi ro.
-    \item \textbf{Application:} đọc Cassandra cho các màn hình cần dữ liệu mới và truy vấn tầng Gold qua Spark SQL cho các màn hình phân tích.
+    \item \textbf{Replay producer:} chương trình Python đọc \texttt{studentVle} và \texttt{studentAssessment} từ tầng Bronze, gửi sự kiện vào Kafka theo từng ngày mô phỏng và đánh dấu cuối mỗi ngày bằng một sự kiện đồng hồ.
+    \item \textbf{Apache Kafka 3.9.2:} hàng đợi thông điệp phân tán, chạy một broker ở chế độ KRaft, lưu các sự kiện theo chủ đề (\textit{topic}) và cho phép đọc lại từ đầu khi cần xử lý lại.
+    \item \textbf{Spark Structured Streaming:} job \texttt{oulad.streaming.alerts} cập nhật lượt nhấp theo ngày cho từng sinh viên, tính cảnh báo khi một ngày mô phỏng kết thúc và cập nhật trạng thái nộp bài.
+    \item \textbf{Spark 3.5.9 (theo lô):} các job \texttt{oulad.batch.bronze}, \texttt{silver}, \texttt{gold}, \texttt{model} và \texttt{publish} nạp dữ liệu vào Bronze, làm sạch thành Silver, tạo các bảng Gold, huấn luyện mô hình BR5 và đẩy điểm rủi ro sang Cassandra.
+    \item \textbf{Delta Lake 3.3.3:} định dạng bảng trên tệp Parquet, bổ sung giao dịch ACID (\textit{ACID transaction})~\cite{elmasri2016fundamentals}, lệnh \texttt{MERGE} và truy vấn phiên bản cũ cho cả ba tầng.
+    \item \textbf{Hive Metastore 3.1.3:} catalog chung chứa lược đồ và vị trí của các bảng Delta, lưu trong PostgreSQL 16, để Spark và application tham chiếu bảng bằng tên.
+    \item \textbf{Spark Thrift Server:} dịch vụ nhận câu SQL qua cổng 10000 và chạy trên các bảng Delta được đăng ký trong Hive Metastore.
+    \item \textbf{Apache Cassandra 5.0.9:} cơ sở dữ liệu phục vụ các truy vấn theo khóa với latency thấp: cảnh báo, trạng thái nộp bài, điểm rủi ro và ngày mô phỏng đã xử lý.
+    \item \textbf{Application:} API viết bằng FastAPI và giao diện React do nginx phục vụ; API đọc Cassandra cho các màn hình cần dữ liệu mới và truy vấn tầng Gold qua Spark Thrift Server cho các màn hình phân tích.
 \end{itemize}
+
+Mỗi thành phần chạy trong một container Docker và toàn bộ hệ thống được dựng bằng một tệp \texttt{docker-compose.yml}. Các dịch vụ nền (Kafka, Cassandra, Hive Metastore, Spark Thrift Server, API, giao diện) chạy thường trực; các job theo lô, nhánh luồng và job Flink của phương án A được bật theo nhu cầu bằng tùy chọn \texttt{-{}-profile} của Docker Compose.
 
 \subsection{Tầng thu thập dữ liệu}
 \label{subsec:ingestion}
 
 \subsubsection{Nạp dữ liệu theo lô vào tầng Bronze}
 
-Spark đọc bảy tệp CSV và ghi mỗi tệp thành một bảng Delta ở tầng Bronze (\texttt{bronze\_courses}, \texttt{bronze\_student\_vle}, \ldots). Mọi cột được đọc dưới dạng chuỗi, kể cả ký hiệu \texttt{?}, để tầng Bronze giữ đúng nội dung của tệp gốc. Mỗi dòng được thêm hai cột siêu dữ liệu: thời điểm nạp (\texttt{\_ingested\_at}) và tên tệp nguồn (\texttt{\_source\_file}). Nhờ vậy, khi một quy tắc làm sạch thay đổi, tầng Silver có thể được tạo lại từ Bronze mà không cần đọc lại tệp CSV, và mọi phép reconciliation số dòng ở Chương~\ref{sec:evaluation} đều có điểm xuất phát rõ ràng.
+Job Bronze đọc bảy tệp CSV và ghi mỗi tệp thành một bảng Delta trong cơ sở dữ liệu \texttt{bronze} của Hive Metastore (\texttt{bronze.courses}, \texttt{bronze.studentvle}, \ldots). Mọi cột được đọc dưới dạng chuỗi, kể cả ký hiệu \texttt{?}, để tầng Bronze giữ đúng nội dung của tệp gốc; nếu dòng tiêu đề của một tệp khác với danh sách cột khai báo trong \texttt{oulad/schemas.py}, job dừng với lỗi thay vì đọc sai cột. Mỗi dòng được thêm hai cột siêu dữ liệu: thời điểm nạp (\texttt{\_ingested\_at}) và tên tệp nguồn (\texttt{\_source\_file}). Nhờ vậy, khi một quy tắc làm sạch thay đổi, tầng Silver có thể được tạo lại từ Bronze mà không cần đọc lại tệp CSV, và mọi phép reconciliation số dòng ở Chương~\ref{sec:evaluation} đều có điểm xuất phát rõ ràng.
 
 \subsubsection{Phát lại dữ liệu thành luồng sự kiện}
 
-OULAD không có dấu thời gian thật; mọi ngày đều là số ngày tính từ ngày bắt đầu đợt học. Replay producer coi số ngày này là ``ngày mô phỏng'' chung cho mọi đợt học, tức là giả định 22 đợt học bắt đầu cùng lúc. Với mỗi ngày mô phỏng $d$ trong một khoảng cấu hình được, replay producer gửi tất cả dòng tương tác có \texttt{date} $= d$ vào topic \texttt{vle-clicks} và tất cả lần nộp bài có \texttt{date\_submitted} $= d$ vào topic \texttt{assessment-submissions}, sau đó chờ một khoảng thời gian cấu hình được trước khi chuyển sang ngày tiếp theo. Dữ liệu kéo dài từ ngày $-25$ đến ngày $269$, nhưng bản demo chỉ phát lại từ ngày $-25$ đến ngày $60$ vì khoảng này đã đủ để minh họa BR1 và BR2: cảnh báo được tính từ ngày 0 nên đến ngày 40 đã có cả hai loại cảnh báo (không hoạt động 14 ngày và hoạt động thấp), và 19 trên 22 đợt học có ít nhất một hạn nộp bài trước ngày 60 (tổng cộng 40 hạn nộp). Với khoảng chờ 5 giây, 86 ngày mô phỏng được phát trong khoảng 7 phút. Khoảng phát lại có thể chia thành nhiều lần chạy nối tiếp (ví dụ đến ngày 40, rồi từ ngày 41 đến ngày 60) mà mỗi ngày vẫn chỉ được gửi một lần.
+OULAD không có dấu thời gian thật; mọi ngày đều là số ngày tính từ ngày bắt đầu đợt học. Replay producer coi số ngày này là ``ngày mô phỏng'' chung cho mọi đợt học, tức là giả định 22 đợt học bắt đầu cùng lúc. Với mỗi ngày mô phỏng $d$ trong một khoảng cấu hình được, replay producer gửi tất cả dòng tương tác có \texttt{date} $= d$ vào topic \texttt{oulad.vle.clicks} và tất cả lần nộp bài có \texttt{date\_submitted} $= d$ vào topic \texttt{oulad.assessment.submissions}, chờ đến khi broker xác nhận mọi sự kiện của ngày (\texttt{flush}), rồi gửi một sự kiện đồng hồ của ngày $d$ vào topic \texttt{oulad.sim.clock}. Sự kiện đồng hồ cho bên đọc biết ngày $d$ đã phát xong, nên job Spark chỉ tính cảnh báo của ngày $d$ khi đã nhận sự kiện này. Sự kiện đồng hồ còn mang số sự kiện tương tác của từng lớp trong ngày, để một bên đọc các partition không theo thứ tự (job Flink ở phương án A) biết khi nào đã nhận đủ. Sau đó replay producer chờ đến hết khoảng thời gian cấu hình cho mỗi ngày rồi chuyển sang ngày tiếp theo. Dữ liệu kéo dài từ ngày $-25$ đến ngày $269$, nhưng bản demo chỉ phát lại từ ngày $-25$ đến ngày $60$ vì khoảng này đã đủ để minh họa BR1 và BR2: cảnh báo được tính từ ngày 0 nên đến ngày 40 đã có cả hai loại cảnh báo (không hoạt động 14 ngày và hoạt động thấp), và 19 trên 22 đợt học có ít nhất một hạn nộp bài trước ngày 60 (tổng cộng 40 hạn nộp). Với khoảng chờ 5 giây, 86 ngày mô phỏng được phát trong khoảng 7 phút. Khoảng phát lại có thể chia thành nhiều lần chạy nối tiếp (ví dụ đến ngày 40, rồi từ ngày 41 đến ngày 60) mà mỗi ngày vẫn chỉ được gửi một lần.
 
-Mỗi sự kiện mang thời điểm sự kiện (\textit{event time}) bằng một mốc gốc cố định cộng với số ngày mô phỏng. Spark cần cột thời gian thật để áp dụng cửa sổ và \textit{watermark}, nên mốc gốc này chỉ đóng vai trò quy đổi và không mang ý nghĩa lịch. Khóa của thông điệp là \texttt{id\_student}, để mọi sự kiện của một sinh viên nằm trong cùng một phân vùng (\textit{partition}) và giữ đúng thứ tự. Bảng~\ref{tab:kafka_topics} tóm tắt cấu hình dự kiến.
+Mỗi sự kiện mang thời điểm sự kiện (\textit{event time}) bằng một mốc gốc cố định cộng với số ngày mô phỏng. Spark cần cột thời gian thật để áp dụng cửa sổ và \textit{watermark}, nên mốc gốc này chỉ đóng vai trò quy đổi và không mang ý nghĩa lịch. Khóa của thông điệp tương tác và nộp bài là \texttt{id\_student}, để mọi sự kiện của một sinh viên nằm trong cùng một phân vùng (\textit{partition}) và giữ đúng thứ tự. Topic đồng hồ chỉ có một partition vì các ngày phải được đọc đúng thứ tự. Giá trị của mỗi sự kiện là các chuỗi gốc của tầng Bronze, nên nhánh luồng áp dụng đúng các hàm làm sạch của tầng Silver. Mỗi sự kiện còn mang mã sự kiện \texttt{event\_id} không đổi giữa các lần phát lại (dùng để khử trùng lặp) và thời điểm gửi \texttt{gen\_ts} (dùng để đo latency ở Chương~\ref{sec:evaluation}). Tên topic có tiền tố cấu hình được, mặc định là \texttt{oulad}; mỗi lần đo hiệu năng phát lại vào một bộ topic với tiền tố riêng để không lẫn với dữ liệu của buổi demo. Bảng~\ref{tab:kafka_topics} tóm tắt cấu hình các topic.
 
 \begin{table}[H]
   \centering
   \small
-  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Thuộc tính} & \textbf{\texttt{vle-clicks}} & \textbf{\texttt{assessment-submissions}} \\ \midrule
-    Nguồn & \texttt{studentVle} & \texttt{studentAssessment} nối \texttt{assessments} \\
-    Khóa thông điệp & \texttt{id\_student} & \texttt{id\_student} \\
-    Nội dung & học phần, đợt, \texttt{id\_site}, ngày, \texttt{sum\_click}, event time & học phần, đợt, \texttt{id\_assessment}, ngày nộp, \texttt{is\_banked}, \texttt{score}, event time \\
-    Định dạng & JSON & JSON \\
-    Số phân vùng & 3 & 1 \\
-    Hệ số nhân bản & 1 (một broker) & 1 (một broker) \\
-    Số sự kiện & 10.655.280 & 173.912 \\
+    \textbf{Thuộc tính} & \textbf{\texttt{oulad.vle.\allowbreak{}clicks}} & \textbf{\texttt{oulad.assessment.\allowbreak{}submissions}} & \textbf{\texttt{oulad.sim.\allowbreak{}clock}} \\ \midrule
+    Nguồn & \texttt{studentVle} & \texttt{studentAssessment} nối \texttt{assessments} & Replay producer, cuối mỗi ngày mô phỏng \\
+    Khóa thông điệp & \texttt{id\_student} & \texttt{id\_student} & \texttt{clock} \\
+    Nội dung & học phần, đợt, \texttt{id\_site}, ngày, \texttt{sum\_click} & học phần, đợt, \texttt{id\_assessment}, ngày nộp, \texttt{is\_banked}, \texttt{score} & ngày $d$, số sự kiện tương tác của từng lớp \\
+    Trường chung & \multicolumn{3}{l}{\texttt{kind}, \texttt{event\_id}, \texttt{event\_time}, \texttt{gen\_ts}} \\
+    Định dạng & JSON & JSON & JSON \\
+    Số partition & 4 & 4 & 1 \\
+    Hệ số nhân bản & 1 (một broker) & 1 (một broker) & 1 (một broker) \\
+    Số sự kiện & 10.655.280 & 173.912 & 1 mỗi ngày mô phỏng \\
     \bottomrule
   \end{tabularx}
   \caption{Cấu hình các topic Kafka}
@@ -82,7 +86,7 @@ Tầng Silver áp dụng các quy tắc rút ra từ Mục~\ref{subsubsec:oulad-
     \textbf{Bảng} & \textbf{Vấn đề} & \textbf{Quy tắc ở tầng Silver} \\ \midrule
     Mọi bảng & Giá trị thiếu ghi là \texttt{?}; kiểu dữ liệu là chuỗi & Đổi \texttt{?} thành NULL; ép kiểu số nguyên, số thực, chuỗi theo lược đồ cố định; dòng không ép được kiểu bị chuyển sang bảng lỗi \\
     \texttt{studentVle} & Nhiều dòng cho cùng (sinh viên, học liệu, ngày) & Gom nhóm theo khóa và cộng \texttt{sum\_click}; lưu số dòng gốc vào \texttt{n\_source\_rows} \\
-    \texttt{studentVle} & Tương tác sau ngày hủy đăng ký & Giữ lại, gắn cờ \texttt{after\_unregistration} \\
+    \texttt{studentVle} & Tương tác sau ngày hủy đăng ký & Giữ lại, gắn cờ \texttt{after\_unregistration}; các chỉ số tương tác ở tầng Gold bỏ qua các dòng này \\
     \texttt{studentInfo} & Nhãn \texttt{imd\_band} \texttt{10-20} & Chuẩn hóa thành \texttt{10-20\%} \\
     \texttt{assessments} & Bài thi thiếu hạn nộp & Gán \texttt{date} bằng \texttt{module\_presentation\_length}, gắn cờ \texttt{deadline\_imputed} \\
     \texttt{studentAssessment} & Kết quả bảo lưu & Giữ lại, dùng cột \texttt{is\_banked} để loại khỏi thống kê nộp bài \\
@@ -94,48 +98,63 @@ Tầng Silver áp dụng các quy tắc rút ra từ Mục~\ref{subsubsec:oulad-
   \label{tab:silver_rules}
 \end{table}
 
-Silver được ghi bằng lệnh \texttt{MERGE} của Delta Lake theo khóa tự nhiên của từng bảng, nên chạy lại cùng một bước xử lý không tạo ra dòng trùng.
+Job Silver ghi mỗi bảng nguồn thành một bảng trong cơ sở dữ liệu \texttt{silver}, ví dụ \texttt{studentVle} thành \texttt{silver.student\_vle}. Các bảng được ghi bằng lệnh \texttt{MERGE} của Delta Lake theo khóa tự nhiên của từng bảng: dòng đã có được cập nhật, dòng mới được thêm và dòng không còn trong nguồn bị xóa. Vì vậy chạy lại cùng một bước xử lý không làm thay đổi kết quả, và một khóa bị trùng trong dữ liệu nguồn làm lệnh \texttt{MERGE} báo lỗi thay vì ghi dòng trùng. Các dòng không ép được kiểu được ghi vào bảng \texttt{silver.rejects} kèm nội dung gốc và tên các cột lỗi.
 
 \subsubsection{Từ Silver sang Gold: các bảng phục vụ nghiệp vụ}
 
-Tầng Gold gồm star schema (Mục~\ref{subsec:star-schema}) và các bảng tính sẵn cho từng yêu cầu:
+Job Gold tạo lại toàn bộ các bảng Gold từ Silver ở mỗi lần chạy (ghi đè), nên kết quả chỉ phụ thuộc vào nội dung tầng Silver. Tầng Gold gồm star schema (Mục~\ref{subsec:star-schema}) và các bảng tính sẵn cho từng yêu cầu:
 
 \begin{itemize}
+    \item \textbf{\texttt{mart\_student\_weekly} (BR3, BR5):} mỗi dòng là một lượt đăng ký tại một tuần của đợt học, kể cả các tuần không có lượt nhấp: lượt nhấp và số ngày hoạt động trong tuần, các giá trị lũy kế đến cuối tuần (lượt nhấp, số ngày hoạt động, số bài đã nộp, số bài nộp muộn, điểm trung bình) và cờ còn đăng ký tại cuối tuần. Các giá trị lũy kế chỉ dùng sự kiện có ngày không vượt quá ngày cuối tuần. Bảng này là đầu vào của các bảng BR3 và của feature snapshot.
     \item \textbf{\texttt{mart\_cohort\_weekly} (BR3):} với mỗi học phần, đợt học và tuần, các phân vị 25, 50 và 75 của lượt nhấp trong tuần, lượt nhấp tích lũy và điểm trung bình tích lũy của các sinh viên còn đăng ký.
     \item \textbf{\texttt{mart\_success\_benchmark} (BR3):} cùng các chỉ số đó nhưng chỉ tính trên sinh viên đạt Pass hoặc Distinction ở các đợt trước của cùng học phần và cùng loại đợt (B hoặc J).
-    \item \textbf{\texttt{mart\_material\_usage} (BR4):} với mỗi học liệu và tuần, tổng lượt nhấp, số sinh viên sử dụng và tỷ lệ sử dụng tách theo nhóm kết quả cuối kỳ; kèm cờ cho biết tuần sử dụng có nằm trong khoảng \texttt{week\_from}--\texttt{week\_to} hay không.
+    \item \textbf{\texttt{mart\_material\_usage} (BR4):} với mỗi học liệu và tuần, tổng lượt nhấp, số sinh viên sử dụng, tỷ lệ sử dụng của nhóm sinh viên đạt và nhóm không đạt cùng chênh lệch giữa hai tỷ lệ; kèm cờ cho biết tuần sử dụng có nằm trong khoảng \texttt{week\_from}--\texttt{week\_to} hay không.
+    \item \textbf{\texttt{mart\_material\_summary} (BR4):} các chỉ số tương tự gộp cho cả đợt học, gồm cả những học liệu không ai mở, kèm tuần sử dụng đầu tiên và cuối cùng. Các màn hình BR4 đọc bảng này.
     \item \textbf{\texttt{feature\_snapshot\_weekly} (BR5):} feature snapshot của mỗi sinh viên tại cuối mỗi tuần.
+    \item \textbf{\texttt{risk\_scores}, \texttt{model\_metrics} (BR5):} điểm rủi ro của các đợt học năm 2014 và các chỉ số của mô hình, do job \texttt{oulad.batch.model} ghi.
 \end{itemize}
 
 BR6 truy vấn trực tiếp trên star schema nên không cần bảng tính sẵn riêng.
 
 \subsubsection{Feature snapshot đúng thời điểm (BR5)}
 
-Snapshot tuần $w$ có ngày cắt $c_w = 7(w+1) - 1$, tức ngày cuối cùng của tuần $w$. Mọi đặc trưng của snapshot chỉ được tính từ các sự kiện có ngày nhỏ hơn hoặc bằng $c_w$:
+Snapshot được tạo cho mỗi tuần $w \ge 0$, với ngày cắt $c_w = 7(w+1) - 1$, tức ngày cuối cùng của tuần $w$. Mọi đặc trưng của snapshot chỉ được tính từ các sự kiện có ngày nhỏ hơn hoặc bằng $c_w$:
 
 \begin{itemize}
-    \item Lượt nhấp tích lũy, số ngày có hoạt động và lượt nhấp trong tuần gần nhất, lấy từ \texttt{fact\_student\_daily\_activity} với \texttt{date} $\le c_w$.
+    \item Lượt nhấp tích lũy, số ngày có hoạt động và lượt nhấp trong tuần gần nhất, lấy từ \texttt{fact\_student\_daily\_activity} với \texttt{date} $\le c_w$, bỏ qua các lượt nhấp sau ngày hủy đăng ký.
     \item Số bài đã nộp, điểm trung bình và số bài nộp muộn, lấy từ các bài có \texttt{date\_submitted} $\le c_w$.
     \item Số lần học lại, số tín chỉ đang học và thông tin nhân khẩu học, là các thuộc tính đã biết khi sinh viên đăng ký.
 \end{itemize}
 
-Hai cột bị loại khỏi tập đặc trưng: \texttt{final\_result} (là nhãn) và \texttt{date\_unregistration}. Cột thứ hai gần như mã hóa trực tiếp nhãn Withdrawn: trong dữ liệu, 10.063 trên 10.156 lượt Withdrawn có ngày hủy đăng ký, trong khi chỉ 9 lượt thuộc các kết quả khác có ngày này (Mục~\ref{subsubsec:oulad-quality}). Sinh viên đã hủy đăng ký trước ngày cắt không được đưa vào snapshot, vì không còn gì để dự báo. Nhãn của mô hình là 1 nếu \texttt{final\_result} là Fail hoặc Withdrawn và 0 nếu ngược lại. Mô hình được huấn luyện trên các đợt học năm 2013 và kiểm thử trên các đợt năm 2014. Một giả định cần nêu rõ là điểm của bài nộp được coi là biết ngay tại ngày nộp; trong thực tế điểm chỉ có sau khi chấm, nên snapshot có thể lạc quan hơn một chút so với vận hành thật.
+Hai cột bị loại khỏi tập đặc trưng: \texttt{final\_result} (là nhãn) và \texttt{date\_unregistration}. Cột thứ hai gần như mã hóa trực tiếp nhãn Withdrawn: trong dữ liệu, 10.063 trên 10.156 lượt Withdrawn có ngày hủy đăng ký, trong khi chỉ 9 lượt thuộc các kết quả khác có ngày này (Mục~\ref{subsubsec:oulad-quality}). Sinh viên đã hủy đăng ký trước ngày cắt không được đưa vào snapshot, vì không còn gì để dự báo. Snapshot còn giữ cột \texttt{last\_event\_day}, ngày của sự kiện muộn nhất được dùng, để kiểm tra C8 xác nhận không có sự kiện nào sau ngày cắt. Nhãn của mô hình là 1 nếu \texttt{final\_result} là Fail hoặc Withdrawn và 0 nếu ngược lại. Job \texttt{oulad.batch.model} huấn luyện một mô hình hồi quy logistic (\texttt{LogisticRegression} của Spark MLlib) cho mỗi tuần từ 0 đến 12, tức quý đầu của đợt học khi can thiệp còn hiệu quả, trên các đợt học năm 2013 và chấm điểm các đợt năm 2014. Các đặc trưng phân loại được mã hóa thành các cột nhị phân, toàn bộ vector đặc trưng được chuẩn hóa, và sinh viên chưa có điểm nào được đánh dấu bằng một cột riêng thay vì bị loại. Điểm rủi ro được ghi vào \texttt{gold.risk\_scores}, rồi job \texttt{oulad.batch.publish} đẩy sang bảng \texttt{risk\_by\_module} của Cassandra. Một giả định cần nêu rõ là điểm của bài nộp được coi là biết ngay tại ngày nộp; trong thực tế điểm chỉ có sau khi chấm, nên snapshot có thể lạc quan hơn một chút so với vận hành thật.
 
 \subsubsection{Xử lý luồng cho cảnh báo (BR1) và nộp bài (BR2)}
 
-Nhánh luồng xử lý mỗi lô nhỏ (\textit{micro-batch}) theo các bước:
+Nhánh luồng là một truy vấn Structured Streaming duy nhất (\texttt{oulad.streaming.alerts}) đọc cả ba topic từ offset đầu tiên. Truy vấn phân tích JSON theo lược đồ cố định, đặt \textit{watermark} 2 ngày trên event time và bỏ các sự kiện có \texttt{event\_id} đã gặp trong khoảng watermark, nên một sự kiện bị gửi lại không được tính hai lần. Sự kiện đến muộn hơn 2 ngày mô phỏng bị bỏ qua và trạng thái khử trùng lặp cũ được giải phóng. Mỗi lô nhỏ (\textit{micro-batch}) được xử lý theo các bước:
 
 \begin{enumerate}
-    \item Đọc sự kiện từ Kafka, phân tích JSON theo lược đồ cố định và áp dụng cùng các hàm làm sạch như tầng Silver.
-    \item Đặt \textit{watermark} 2 ngày trên event time, rồi gom lượt nhấp theo (sinh viên, học phần, đợt, ngày). Sự kiện đến muộn hơn 2 ngày mô phỏng bị bỏ qua và trạng thái cũ được giải phóng.
-    \item Với mỗi micro-batch, cập nhật hoạt động theo ngày vào Cassandra và vào bảng Silver.
-    \item Với ngày mô phỏng hiện tại $d$, tính cho mỗi sinh viên còn đăng ký: số ngày liên tiếp không hoạt động và lượt nhấp trong 7 ngày gần nhất. Trung vị lượt nhấp 7 ngày của học phần được tính trên mọi sinh viên còn đăng ký, kể cả sinh viên có 0 lượt nhấp.
-    \item Ghi cảnh báo khi số ngày không hoạt động lớn hơn hoặc bằng $N$, hoặc lượt nhấp 7 ngày nhỏ hơn một tỷ lệ $\alpha$ của trung vị. $N$ và $\alpha$ là tham số cấu hình, mặc định $N = 14$ và $\alpha = 0{,}25$: sinh viên bị cảnh báo khi không truy cập VLE trong hai tuần liên tiếp, hoặc khi lượt nhấp trong 7 ngày gần nhất thấp hơn một phần tư trung vị của học phần. Sinh viên chưa có lượt nhấp nào được tính là hoạt động lần cuối vào ngày $-1$, tức ngày trước khi đợt học bắt đầu.
+    \item Ép kiểu sự kiện tương tác và nộp bài bằng cùng hàm \texttt{cast\_typed} của tầng Silver, rồi ghi nối thêm vào hai bảng nhật ký sự kiện của tầng Silver: \texttt{silver.stream\_vle\_events} cho lượt nhấp và \texttt{silver.stream\_submission\_events} cho bài nộp.
+    \item Tính lại các ngày có sự kiện mới của bảng \texttt{silver.stream\_student\_vle} bằng cùng hàm gộp dòng lặp của tầng Silver, và ghi hoạt động theo ngày của từng lượt đăng ký vào bảng \texttt{activity\_by\_enrolment} của Cassandra.
+    \item Ghi trạng thái của mỗi bài nộp vào bảng \texttt{submission\_status\_by\_assessment} (BR2).
+    \item Với mỗi sự kiện đồng hồ trong lô, tức mỗi ngày mô phỏng $d$ vừa phát xong, tính cảnh báo của ngày $d$ bằng hàm \texttt{compute\_alerts} trong \texttt{oulad/rules.py}, ghi vào bảng \texttt{alerts\_by\_module}, ghi trạng thái ``chưa nộp'' cho các bài có hạn nộp là ngày $d$, rồi cập nhật ngày đã xử lý vào bảng \texttt{sim\_clock}.
 \end{enumerate}
 
-Với BR2, mỗi sự kiện nộp bài cập nhật trạng thái của cặp (sinh viên, bài đánh giá) thành ``đúng hạn'' hoặc ``muộn''. Khi ngày mô phỏng vượt qua hạn nộp, các sinh viên còn đăng ký tại hạn nộp mà chưa có sự kiện nộp bài được ghi trạng thái ``chưa nộp''. Bài nộp có \texttt{is\_banked} $= 1$ được ghi trạng thái ``bảo lưu'' và không tính vào tỷ lệ nộp bài.
+Hàm \texttt{compute\_alerts} chỉ xét các lượt đăng ký còn hiệu lực tại ngày $d$ trong một đợt học đang diễn ra ($0 \le d <$ độ dài đợt học). Với mỗi lượt đăng ký, hàm tính số ngày không hoạt động, bằng $d$ trừ ngày có lượt nhấp gần nhất, và tổng lượt nhấp trong 7 ngày $d-6$ đến $d$. Trung vị lượt nhấp 7 ngày của lớp được tính trên mọi lượt đăng ký còn hiệu lực, kể cả lượt có 0 lượt nhấp. Cảnh báo được ghi khi số ngày không hoạt động lớn hơn hoặc bằng $N$, hoặc lượt nhấp 7 ngày nhỏ hơn một tỷ lệ $\alpha$ của trung vị; cột \texttt{reason} ghi một trong ba lý do \texttt{inactive}, \texttt{low\_activity} hoặc \texttt{both}. $N$ và $\alpha$ là tham số cấu hình, mặc định $N = 14$ và $\alpha = 0{,}25$: sinh viên bị cảnh báo khi không truy cập VLE trong hai tuần liên tiếp, hoặc khi lượt nhấp trong 7 ngày gần nhất thấp hơn một phần tư trung vị của lớp. Sinh viên chưa có lượt nhấp nào được tính là hoạt động lần cuối vào ngày $-1$, tức ngày trước khi đợt học bắt đầu. Kiểm tra C9 gọi đúng hàm này trên tầng Silver, nên hai nhánh chỉ có thể cho kết quả khác nhau khi dữ liệu đầu vào khác nhau.
 
-Spark chỉ đảm bảo ghi ít nhất một lần (\textit{at-least-once}) khi ghi ra hệ thống ngoài qua \texttt{foreachBatch}~\cite{spark_docs}. Vì vậy mọi bảng Cassandra được thiết kế để phép ghi là \textit{upsert} theo khóa chính: ghi lại cùng một micro-batch sau sự cố cho ra đúng trạng thái như ghi một lần.
+Với BR2, trạng thái của mỗi cặp (lượt đăng ký, bài đánh giá) do hàm \texttt{submission\_status} trong \texttt{oulad/rules.py} quyết định. Hàm này được dùng chung cho nhánh luồng và cho bảng \texttt{fact\_assessment\_submission} mà job Gold tạo ra. Bài nộp có \texttt{is\_banked} $= 1$ được ghi trạng thái ``bảo lưu'' và không tính vào tỷ lệ nộp bài; các bài nộp khác là ``đúng hạn'' hoặc ``trễ hạn'' tùy ngày nộp so với hạn nộp. Khi ngày mô phỏng đến hạn nộp, các sinh viên của lớp chưa có sự kiện nộp bài được ghi trạng thái ``chưa nộp'', hoặc ``đã hủy đăng ký'' nếu đã hủy đăng ký trước hoặc đúng ngày hạn nộp. Một bài nộp muộn đến sau đó thay dòng ``chưa nộp'' bằng dòng ``trễ hạn''.
+
+\subsubsection{Khả năng chịu lỗi của nhánh luồng}
+
+Khi ghi ra hệ thống ngoài qua \texttt{foreachBatch}, Spark chỉ đảm bảo ghi ít nhất một lần (\textit{at-least-once})~\cite{spark_docs}: nếu truy vấn dừng giữa một micro-batch, lô đó được chạy lại từ đầu khi truy vấn khởi động lại. Nhánh luồng được xây dựng để lần chạy lại này cho ra đúng trạng thái như chạy một lần:
+
+\begin{itemize}
+    \item \textbf{Checkpoint:} offset đã đọc của ba topic và trạng thái khử trùng lặp được lưu trong thư mục \texttt{\_checkpoints/alerts} của volume dữ liệu, nên truy vấn tiếp tục đúng chỗ đã dừng. Trạng thái khử trùng lặp được lưu bằng RocksDB ngoài bộ nhớ heap của JVM, để lô đầu tiên sau một thời gian dừng, vốn chứa toàn bộ phần sự kiện tồn đọng, không làm hết bộ nhớ.
+    \item \textbf{Ghi Delta Lake theo mã lô:} mỗi lần ghi nối thêm vào bảng nhật ký mang mã ứng dụng và số thứ tự của micro-batch (\texttt{txnAppId}, \texttt{txnVersion}); Delta Lake bỏ qua lần ghi lại của một lô đã được ghi. Bảng hoạt động theo ngày được tính lại từ bảng nhật ký cho đúng các ngày bị ảnh hưởng.
+    \item \textbf{Upsert trên Cassandra:} mọi bảng Cassandra dùng \textit{upsert} theo khóa chính, nên ghi lại một lô chỉ ghi đè đúng các dòng đã có.
+    \item \textbf{Tự khởi động lại:} container \texttt{spark-streaming} được Docker Compose khởi động lại khi tiến trình lỗi (\texttt{restart: on-failure}), và truy vấn tiếp tục từ checkpoint mà không cần thao tác của người vận hành.
+\end{itemize}
+
+Nhờ các cơ chế này, replay producer có thể phát lại theo nhiều lần chạy nối tiếp và nhánh luồng có thể dừng, khởi động lại giữa chừng mà không tạo cảnh báo trùng hay bỏ sót ngày.
 
 \subsection{Mô hình dữ liệu phân tích}
 \label{subsec:star-schema}
@@ -150,14 +169,16 @@ Tầng Gold tổ chức dữ liệu phân tích theo star schema~\cite{elmasri20
 \end{figure}
 
 \begin{itemize}
-    \item \textbf{\texttt{fact\_student\_daily\_activity}:} mỗi dòng là lượt nhấp của một sinh viên vào một học liệu trong một ngày, sau khi đã gộp dòng lặp (8.459.320 dòng). Dùng cho BR1, BR3, BR4 và BR5.
-    \item \textbf{\texttt{fact\_assessment\_submission}:} mỗi dòng là một cặp (lượt đăng ký, bài đánh giá) của học phần đó, kể cả khi sinh viên không nộp. Cột \texttt{status} nhận một trong các giá trị đúng hạn, muộn, chưa nộp, bảo lưu, đã hủy đăng ký. Việc tạo sẵn cả các dòng ``chưa nộp'' giúp BR2 chỉ cần lọc theo trạng thái thay vì tính phần bù khi truy vấn.
-    \item \textbf{\texttt{fact\_enrollment\_outcome}:} mỗi dòng là một lượt đăng ký (32.593 dòng), gồm kết quả cuối kỳ, ngày đăng ký, ngày hủy đăng ký, khối lượng học và tổng lượt nhấp. Dùng cho BR6 và làm nhãn cho BR5.
+    \item \textbf{\texttt{fact\_student\_daily\_activity}:} mỗi dòng là lượt nhấp của một sinh viên vào một học liệu trong một ngày, sau khi đã gộp dòng lặp (8.459.320 dòng), kèm số dòng gốc \texttt{n\_source\_rows} và cờ \texttt{after\_unregistration}. Bảng được phân vùng theo \texttt{code\_module}. Dùng cho BR3, BR4 và BR5.
+    \item \textbf{\texttt{fact\_assessment\_submission}:} mỗi dòng là một cặp (lượt đăng ký, bài đánh giá) của học phần đó, kể cả khi sinh viên không nộp. Cột \texttt{status} nhận một trong các giá trị \texttt{on\_time} (đúng hạn), \texttt{late} (trễ hạn), \texttt{missing} (chưa nộp), \texttt{banked} (bảo lưu), \texttt{unregistered} (đã hủy đăng ký). Việc tạo sẵn cả các dòng ``chưa nộp'' giúp truy vấn nộp bài chỉ cần lọc theo trạng thái thay vì tính phần bù.
+    \item \textbf{\texttt{fact\_enrollment\_outcome}:} mỗi dòng là một lượt đăng ký (32.593 dòng), gồm kết quả cuối kỳ, ngày đăng ký, ngày hủy đăng ký, khối lượng học, số lần học lại, tổng lượt nhấp và số ngày có hoạt động. Dùng cho BR6 và làm nhãn cho BR5.
     \item \textbf{\texttt{dim\_student}:} mỗi dòng ứng với một lượt đăng ký. Một sinh viên học nhiều đợt có thể có \texttt{age\_band} hoặc \texttt{imd\_band} khác nhau giữa các lần đăng ký, nên mỗi lượt đăng ký giữ một phiên bản hồ sơ riêng.
-    \item \textbf{\texttt{dim\_module\_presentation}:} học phần, đợt học, năm, tháng bắt đầu (B hoặc J), độ dài và khối ngành (khoa học xã hội hoặc STEM).
-    \item \textbf{\texttt{dim\_material}}, \textbf{\texttt{dim\_assessment}:} thông tin học liệu và bài đánh giá; \texttt{dim\_assessment} chứa hạn nộp đã xử lý và cờ \texttt{deadline\_imputed}.
+    \item \textbf{\texttt{dim\_module\_presentation}:} học phần, đợt học, năm, loại đợt (B hoặc J) và tháng bắt đầu tương ứng, độ dài và khối ngành (khoa học xã hội hoặc STEM).
+    \item \textbf{\texttt{dim\_material}}, \textbf{\texttt{dim\_assessment}:} thông tin học liệu và bài đánh giá. \texttt{dim\_material} có cờ \texttt{has\_planned\_week} cho biết học liệu có tuần dự kiến sử dụng; \texttt{dim\_assessment} chứa hạn nộp đã xử lý (\texttt{deadline}, \texttt{deadline\_week}), cờ \texttt{deadline\_imputed} và thứ tự của bài trong cùng loại (\texttt{seq\_in\_type}, ví dụ TMA đầu tiên).
     \item \textbf{\texttt{dim\_day}:} ngày tương đối từ $-25$ đến $269$, số tuần và cờ trước ngày bắt đầu. OULAD không có ngày lịch thật nên dimension table thời gian dùng ngày tương đối.
 \end{itemize}
+
+Các bảng nối với nhau bằng khóa tự nhiên của OULAD: (\texttt{id\_student}, \texttt{code\_module}, \texttt{code\_presentation}) cho một lượt đăng ký, (\texttt{id\_site}, \texttt{code\_module}, \texttt{code\_presentation}) cho một học liệu, \texttt{id\_assessment} cho một bài đánh giá và ngày tương đối cho một ngày. Hệ thống không sinh khóa thay thế (\textit{surrogate key}). Vì tầng Gold được tạo lại toàn bộ ở mỗi lần chạy, khóa sinh ra sẽ đổi giá trị giữa các lần chạy, làm hỏng việc so sánh từng dòng với phương án B (kiểm tra C10). Trong khi đó, khóa tự nhiên của OULAD đã là các số nguyên hoặc mã ngắn, ổn định, và trùng với khóa mà Cassandra, API và nhánh luồng dùng, nên không cần thêm một bước tra cứu khóa.
 
 \subsection{Tầng phục vụ dữ liệu}
 \label{subsec:serving}
@@ -171,40 +192,46 @@ Cassandra yêu cầu thiết kế bảng theo truy vấn: mỗi truy vấn của
     \toprule
     \textbf{Bảng} & \textbf{Khóa chính (partition key; clustering key)} & \textbf{Truy vấn} \\ \midrule
     \texttt{alerts\_by\_module} & (\texttt{code\_module}, \texttt{code\_presentation}); \texttt{sim\_day} giảm dần, \texttt{id\_student} & Danh sách cảnh báo mới nhất của một lớp (BR1) \\
-    \texttt{activity\_by\_enrolment} & (\texttt{id\_student}, \texttt{code\_module}, \texttt{code\_presentation}); \texttt{sim\_day} & Lịch sử hoạt động của một sinh viên (BR1, BR3) \\
+    \texttt{activity\_by\_enrolment} & (\texttt{id\_student}, \texttt{code\_module}, \texttt{code\_presentation}); \texttt{sim\_day} & Hoạt động theo ngày của một lượt đăng ký, cập nhật theo luồng (BR1) \\
     \texttt{submission\_status\_}\allowbreak\texttt{by\_assessment} & (\texttt{id\_assessment}); \texttt{status}, \texttt{id\_student} & Danh sách theo trạng thái của một bài đánh giá (BR2) \\
     \texttt{risk\_by\_module} & (\texttt{code\_module}, \texttt{code\_presentation}, \texttt{week}); \texttt{id\_student} & Điểm rủi ro của một lớp tại một tuần (BR5) \\
+    \texttt{sim\_clock} & (\texttt{name}); không có & Ngày mô phỏng cuối cùng mà nhánh luồng đã xử lý xong, hiển thị ở đầu application \\
+    \texttt{alerts\_by\_module\_}\allowbreak\texttt{flink} & Giống \texttt{alerts\_by\_module} & Cảnh báo BR1 do job Flink của phương án A ghi, dùng cho kiểm tra C10 \\
     \bottomrule
   \end{tabularx}
   \caption{Các bảng phục vụ trên Cassandra}
   \label{tab:cassandra_tables}
 \end{table}
 
+Lược đồ của cả sáu bảng nằm trong tệp \texttt{cassandra/schema.cql} và được tạo khi hệ thống khởi động. Bảng \texttt{alerts\_by\_module\_flink} có cùng cấu trúc với \texttt{alerts\_by\_module}, nên kết quả của hai engine được so sánh trực tiếp mà không cần chuyển đổi.
+
 OULAD không có thông tin phân công giảng viên cho từng sinh viên. Vì vậy cảnh báo được phân vùng theo học phần và đợt học, và application coi mỗi đợt của một học phần là danh sách của một giảng viên. Khi có dữ liệu phân công thật, chỉ cần thêm bảng \texttt{alerts\_by\_tutor} với partition key là mã giảng viên.
 
-Các màn hình phân tích (BR4, BR6) truy vấn tầng Gold bằng SQL qua Spark SQL. Hive Metastore lưu tên, lược đồ và vị trí của các bảng Delta, nên application chỉ cần biết tên bảng.
+Các màn hình phân tích (BR3, BR4, BR6) truy vấn tầng Gold bằng SQL qua Spark Thrift Server. Hive Metastore lưu tên, lược đồ và vị trí của các bảng Delta, nên application chỉ cần biết tên bảng.
 
 \subsection{Ánh xạ yêu cầu nghiệp vụ và luồng dữ liệu}
 
-Bảng~\ref{tab:br_mapping} tóm tắt mỗi yêu cầu đi qua nhánh nào, dùng bảng nào và được cập nhật với tần suất nào.
+Bảng~\ref{tab:br_mapping} tóm tắt mỗi yêu cầu đi qua nhánh nào, dùng bảng nào và được cập nhật khi nào.
 
 \begin{table}[H]
   \centering
   \small
-  \begin{tabularx}{\linewidth}{@{}l l>{\raggedright\arraybackslash}X l l@{}}
+  \begin{tabularx}{\linewidth}{@{}l l>{\raggedright\arraybackslash}X l>{\raggedright\arraybackslash}p{2.6cm}@{}}
     \toprule
     \textbf{Yêu cầu} & \textbf{Nhánh} & \textbf{Bảng kết quả} & \textbf{Nơi lưu} & \textbf{Cập nhật} \\ \midrule
-    BR1 & Luồng & \texttt{alerts\_by\_module}, \texttt{activity\_by\_enrolment} & Cassandra & Mỗi ngày mô phỏng \\
-    BR2 & Luồng & \texttt{submission\_status\_by\_assessment}; \texttt{fact\_assessment\_submission} & Cassandra; Delta & Mỗi ngày mô phỏng \\
-    BR3 & Lô & \texttt{mart\_cohort\_weekly}, \texttt{mart\_success\_benchmark} & Delta & Hằng tuần \\
-    BR4 & Lô & \texttt{mart\_material\_usage} & Delta & Hằng tuần \\
-    BR5 & Lô & \texttt{feature\_snapshot\_weekly}; \texttt{risk\_by\_module} & Delta; Cassandra & Hằng tuần \\
-    BR6 & Lô & Star schema & Delta & Mỗi đợt học \\
+    BR1 & Luồng & \texttt{alerts\_by\_module}, \texttt{activity\_by\_enrolment}, \texttt{sim\_clock} & Cassandra & Mỗi ngày mô phỏng \\
+    BR2 & Luồng & \texttt{submission\_status\_by\_assessment}; \texttt{dim\_assessment} (danh sách bài) & Cassandra; Delta & Mỗi ngày mô phỏng \\
+    BR3 & Lô & \texttt{mart\_student\_weekly}, \texttt{mart\_cohort\_weekly}, \texttt{mart\_success\_benchmark} & Delta & Mỗi lần chạy nhánh lô \\
+    BR4 & Lô & \texttt{mart\_material\_usage}, \texttt{mart\_material\_summary} & Delta & Mỗi lần chạy nhánh lô \\
+    BR5 & Lô & \texttt{feature\_snapshot\_weekly}, \texttt{model\_metrics}; \texttt{risk\_by\_module} & Delta; Cassandra & Mỗi lần chạy nhánh lô \\
+    BR6 & Lô & \texttt{fact\_enrollment\_outcome}, \texttt{dim\_student} & Delta & Mỗi lần chạy nhánh lô \\
     \bottomrule
   \end{tabularx}
   \caption{Ánh xạ yêu cầu nghiệp vụ với luồng dữ liệu}
   \label{tab:br_mapping}
 \end{table}
+
+Nhánh lô gồm năm job chạy theo thứ tự Bronze, Silver, Gold, model, publish; mỗi job là một module Python trong gói \texttt{oulad.batch}, chạy trong container \texttt{spark-batch} bằng lệnh \texttt{docker compose run}. OULAD là dữ liệu tĩnh nên trong hệ thống demo nhánh lô được chạy khi cần; khi vận hành với dữ liệu thật, chạy nhánh này hằng tuần là đủ cho độ mới mà BR3--BR5 cần, và mỗi đợt học một lần cho BR6 (Bảng~\ref{tab:br_needs}).
 
 \subsection{Giải pháp thay thế}
 \label{subsec:alternatives}
@@ -215,11 +242,13 @@ Bảng~\ref{tab:br_mapping} tóm tắt mỗi yêu cầu đi qua nhánh nào, dù
 
 Flink xử lý từng bản ghi ngay khi đến (\textit{record-at-a-time}), trong khi Spark Structured Streaming mặc định gom sự kiện thành các micro-batch. Tài liệu của Spark cho biết chế độ micro-batch đạt latency tốt nhất khoảng 100 ms với đảm bảo xử lý đúng một lần (\textit{exactly-once}); chế độ xử lý liên tục đạt khoảng 1 ms nhưng chỉ đảm bảo at-least-once và không hỗ trợ phép gom nhóm~\cite{spark_docs}. Flink đạt đảm bảo exactly-once từ đầu đến cuối với Kafka: KafkaSink ghi mọi bản ghi trong một transaction của Kafka và chỉ commit transaction đó khi điểm kiểm tra (\textit{checkpoint}) hoàn tất~\cite{flink_docs}, tức một dạng cam kết hai pha (\textit{two-phase commit}) gắn với checkpoint.
 
+Phương án A được hiện thực bằng job \texttt{oulad.flink.alerts} viết bằng PyFlink 1.20.1, chạy như một cụm Flink cục bộ trong một container riêng. Job đọc topic tương tác và topic đồng hồ từ cùng lần phát lại với job Spark, khóa mọi sự kiện theo lớp và xử lý từng bản ghi trong một \texttt{KeyedProcessFunction}. Mỗi lượt nhấp được cộng vào lượt nhấp theo ngày của sinh viên, sau khi khử trùng lặp theo \texttt{event\_id}. Một lớp đóng ngày $d$ khi đã nhận đủ số sự kiện mà sự kiện đồng hồ của ngày $d$ ghi cho lớp đó và mọi ngày trước đã đóng, nên việc đọc các partition không theo thứ tự không làm đóng ngày quá sớm. Khi đóng ngày, job áp dụng đúng quy tắc của hàm \texttt{compute\_alerts} và ghi cảnh báo vào bảng \texttt{alerts\_by\_module\_flink}. Job chỉ tính BR1 (BR2 vẫn do job Spark xử lý) và giữ trạng thái của mỗi lớp trong bộ nhớ của toán tử, không bật checkpoint, vì phép đo chỉ chạy các lần không có sự cố. Đây là trường hợp thuận lợi nhất cho Flink.
+
 Karimov và cộng sự~\cite{karimov2018benchmarking} so sánh Storm, Spark và Flink và ghi nhận Spark có latency cao hơn nhưng ổn định hơn với phép gom theo cửa sổ, hoạt động kém hơn trên cụm từ 3 nút trở xuống, xử lý dữ liệu lệch tốt hơn, còn Flink chịu được tải tăng đột biến tốt hơn với phép nối theo cửa sổ. Nghiên cứu này dùng API DStream cũ của Spark 2.0 chứ không phải Structured Streaming, nên kết quả chỉ mang tính tham khảo cho phiên bản hiện tại. Đề tài dùng lại các định nghĩa đo lường của nghiên cứu này ở Chương~\ref{sec:evaluation}.
 
 \subsubsection{Phương án B: DuckDB trên một máy cho nhánh theo lô}
 
-DuckDB là hệ quản trị cơ sở dữ liệu phân tích chạy trong một tiến trình, lưu trữ theo cột và thực thi truy vấn song song trên các nhân của một máy~\cite{duckdb_docs}. Phương án B thay Spark và Delta Lake ở nhánh theo lô bằng DuckDB, giữ nguyên các quy tắc làm sạch và star schema, viết lại các bước biến đổi bằng SQL.
+DuckDB là hệ quản trị cơ sở dữ liệu phân tích chạy trong một tiến trình, lưu trữ theo cột và thực thi truy vấn song song trên các nhân của một máy~\cite{duckdb_docs}. Phương án B thay Spark và Delta Lake ở nhánh theo lô bằng DuckDB 1.2.2, giữ nguyên các quy tắc làm sạch và star schema, viết lại các bước Bronze, Silver và Gold bằng SQL trong \texttt{oulad.bench.duckdb\_batch}. Phương án này đọc cùng bảy tệp CSV và ghi kết quả vào một tệp cơ sở dữ liệu DuckDB; 22 bảng Silver và Gold của nó được so sánh từng dòng với các bảng của Spark (kiểm tra C10).
 
 Phương án này dựa trên lập luận của McSherry và cộng sự~\cite{mcsherry2015cost}: nhiều hệ thống phân tán cần hàng trăm nhân mới vượt được một chương trình chạy trên một luồng thực thi (\textit{thread}) được viết tốt. Với khoảng 450 MB dữ liệu, OULAD nằm gọn trong bộ nhớ của một máy tính cá nhân, nên chi phí khởi động JVM và trao đổi dữ liệu giữa các tác vụ của Spark có thể lớn hơn phần lợi ích của xử lý song song.
 
@@ -232,16 +261,16 @@ Phương án này dựa trên lập luận của McSherry và cộng sự~\cite{
     \toprule
     \textbf{Tiêu chí} & \textbf{Giải pháp chọn (Spark + Delta Lake)} & \textbf{Phương án A (Flink)} & \textbf{Phương án B (DuckDB)} \\ \midrule
     Streaming latency & Micro-batch, tốt nhất khoảng 100 ms & Theo bản ghi, thấp hơn & Không có nhánh luồng \\
-    Processing guarantee & Exactly-once trong Spark; ghi ra ngoài at-least-once, cần ghi \textit{upsert} & Exactly-once từ đầu đến cuối qua two-phase commit & Transaction trong một tiến trình \\
+    Processing guarantee & Exactly-once trong Spark; ghi ra ngoài at-least-once, dùng \textit{upsert} và ghi Delta theo mã lô & Exactly-once từ đầu đến cuối qua two-phase commit; job đo không bật checkpoint & Transaction trong một tiến trình \\
     Code reuse between branches & Một API DataFrame cho cả luồng và lô & Cần mã riêng cho nhánh lô & Cần hệ thống khác cho nhánh luồng \\
     Scalability & Mở rộng ra nhiều máy & Mở rộng ra nhiều máy & Giới hạn trong một máy \\
-    Services to operate & Kafka, Spark, Hive Metastore, Cassandra & Thêm cụm Flink & Một tiến trình \\
+    Services to operate & Kafka, Spark, Hive Metastore, Cassandra & Thêm một container Flink & Một tiến trình \\
     Python support & PySpark đầy đủ & PyFlink, ít tài liệu hơn & API Python và SQL \\
-    Expected performance on OULAD & Chịu chi phí khởi động và phân tán & Tương đương hoặc tốt hơn ở latency & Có thể nhanh hơn nhánh lô của Spark \\
+    Measured performance on OULAD & Luồng: latency p50 34,7 s ở nhịp demo. Lô: 166,3 s cho dữ liệu đầy đủ & Luồng: latency p50 6,5 s ở nhịp demo, xử lý ít sự kiện hơn khi quá tải & Lô: 37,3 s cho dữ liệu đầy đủ \\
     \bottomrule
   \end{tabularx}
-  \caption{So sánh giải pháp đã chọn với các giải pháp thay thế}
+  \caption{So sánh giải pháp đã chọn với các giải pháp thay thế; số liệu đo ở Mục~\ref{subsec:eval-results}}
   \label{tab:alternatives}
 \end{table}
 
-Nhóm chọn Spark cho cả hai nhánh. Lý do chính là một nhóm ba người chỉ phải học và bảo trì một bộ API cho cả xử lý luồng và xử lý theo lô, các hàm làm sạch được dùng lại nguyên vẹn, và Spark có trình kết nối chính thức tới Cassandra. Latency 100 ms của Spark đủ cho yêu cầu cảnh báo theo ngày mô phỏng, nên lợi thế latency của Flink không thay đổi kết quả của BR1. Về nhánh theo lô, nhóm dự kiến DuckDB sẽ nhanh hơn Spark trên kích thước hiện tại của OULAD. Spark được giữ lại vì kiến trúc phải mở rộng được khi dữ liệu tăng, chẳng hạn khi gộp dữ liệu của nhiều trường hoặc nhiều năm. Chương~\ref{sec:evaluation} đo cả hai phương án trên cùng khối lượng công việc và trên dữ liệu được nhân bản lên nhiều lần để tìm điểm mà Spark bắt đầu nhanh hơn DuckDB.
+Nhóm chọn Spark cho cả hai nhánh. Lý do chính là một nhóm ba người chỉ phải học và bảo trì một bộ API cho cả xử lý luồng và xử lý theo lô, các hàm làm sạch và quy tắc nghiệp vụ được dùng lại nguyên vẹn, và Spark có trình kết nối chính thức tới Cassandra. Kết quả đo ở Chương~\ref{sec:evaluation} xác nhận lựa chọn này cho nhánh luồng. Flink ghi cảnh báo nhanh hơn khoảng năm lần, nhưng latency phân vị 95 của Spark ở nhịp demo là 44,5 giây, vẫn dưới ngưỡng 60 giây của BR1, nên lợi thế latency của Flink không thay đổi kết quả của BR1. Ở nhánh theo lô, DuckDB nhanh hơn Spark ở mọi quy mô đã đo, từ 4,5 lần ở dữ liệu đầy đủ xuống 2,8 lần khi dữ liệu được nhân bản 4 lần. Spark được giữ lại vì kiến trúc phải mở rộng được ra nhiều máy khi dữ liệu tăng, chẳng hạn khi gộp dữ liệu của nhiều trường hoặc nhiều năm, điều mà DuckDB trên một máy không làm được.
